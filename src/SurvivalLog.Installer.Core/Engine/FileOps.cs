@@ -36,7 +36,7 @@ namespace SurvivalLog.Installer.Core.Engine
             }
             finally
             {
-                TryDeleteFile(probePath, forbidCfg: false);
+                BestEffortDeleteFile(probePath);
             }
 
             if (!skipProcessCheck && ProcessGuard.IsGameRunningAt(gameDir))
@@ -93,7 +93,7 @@ namespace SurvivalLog.Installer.Core.Engine
             }
             finally
             {
-                TryDeleteFile(tmpPath, forbidCfg: false);
+                BestEffortDeleteFile(tmpPath);
             }
         }
 
@@ -145,22 +145,48 @@ namespace SurvivalLog.Installer.Core.Engine
             }
         }
 
-        public static bool TryDeleteFile(string path, bool forbidCfg)
+        public static bool DeleteFileIfExists(string path, bool forbidCfg)
         {
             if (string.IsNullOrWhiteSpace(path) || (forbidCfg && IsCfgPath(path)) || !File.Exists(path))
             {
                 return false;
             }
 
+            ClearReadOnly(path);
+            File.Delete(path);
+            return true;
+        }
+
+        public static void BestEffortDeleteFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
             try
             {
                 ClearReadOnly(path);
                 File.Delete(path);
-                return true;
             }
             catch
             {
-                return false;
+            }
+        }
+
+        public static void BestEffortDeleteDirectory(string dirPath)
+        {
+            if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath))
+            {
+                return;
+            }
+
+            try
+            {
+                TryDeleteDirectory(dirPath);
+            }
+            catch
+            {
             }
         }
 

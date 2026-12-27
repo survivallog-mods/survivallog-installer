@@ -185,8 +185,8 @@ namespace SurvivalLog.Installer.Core.Engine
             {
                 var dllPath = SafeZipExtractor.ResolveSafeDestPath(pluginsDir, item.DllName);
                 var disabledPath = SafeZipExtractor.ResolveSafeDestPath(pluginsDir, item.DllName + ".disabled");
-                removed |= FileOps.TryDeleteFile(dllPath, forbidCfg: true);
-                removed |= FileOps.TryDeleteFile(disabledPath, forbidCfg: true);
+                removed |= FileOps.DeleteFileIfExists(dllPath, forbidCfg: true);
+                removed |= FileOps.DeleteFileIfExists(disabledPath, forbidCfg: true);
             }
 
             if (item.ExtraDeployFiles != null)
@@ -199,7 +199,7 @@ namespace SurvivalLog.Installer.Core.Engine
                     }
 
                     var extraPath = SafeZipExtractor.ResolveSafeDestPath(gameDir, extra);
-                    removed |= FileOps.TryDeleteFile(extraPath, forbidCfg: true);
+                    removed |= FileOps.DeleteFileIfExists(extraPath, forbidCfg: true);
                 }
             }
 
@@ -208,7 +208,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 var readmePath = SafeZipExtractor.ResolveSafeDestPath(
                     Path.Combine(gameDir, "MOD说明"),
                     item.ReadmeDestName);
-                removed |= FileOps.TryDeleteFile(readmePath, forbidCfg: true);
+                removed |= FileOps.DeleteFileIfExists(readmePath, forbidCfg: true);
             }
 
             if (!string.IsNullOrWhiteSpace(item.DllName) && (removed || removePendingOpsIfMissing))
@@ -225,7 +225,7 @@ namespace SurvivalLog.Installer.Core.Engine
             foreach (var relFile in BaseFiles)
             {
                 var fullPath = SafeZipExtractor.ResolveSafeDestPath(gameDir, relFile);
-                removed |= FileOps.TryDeleteFile(fullPath, forbidCfg: true);
+                removed |= FileOps.DeleteFileIfExists(fullPath, forbidCfg: true);
             }
 
             foreach (var relDir in BaseDirectories)
@@ -262,7 +262,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 }
 
                 var fullPath = SafeZipExtractor.ResolveSafeDestPath(gameDir, rel);
-                if (FileOps.TryDeleteFile(fullPath, forbidCfg: true))
+                if (FileOps.DeleteFileIfExists(fullPath, forbidCfg: true))
                 {
                     Emit(onProgress, percent, "清理退役文件", "info", $"已清理退役文件：{rel}");
                 }

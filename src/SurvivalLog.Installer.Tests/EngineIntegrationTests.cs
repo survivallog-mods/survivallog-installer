@@ -537,6 +537,123 @@ namespace SurvivalLog.Installer.Tests
             Assert.Empty(Directory.GetFiles(_gameDir, "*.sltmp", SearchOption.AllDirectories));
         }
 
+        [Theory]
+        [InlineData("zipslip")]
+        [InlineData("corrupt")]
+        public void InstallEngine_OfficialOverwriteWithBadZip_PreservesExistingModAndCleansStage(string mode)
+        {
+            var catalog = BuildTestCatalog();
+            if (mode == "zipslip")
+            {
+                WriteZip("official/challenge_pact.zip", new Dictionary<string, string>
+                {
+                    ["mod.json"] = "{ \"id\": \"com.local.survivallog.challenge_pact\", \"version\": \"1.1.0\" }",
+                    ["../escaped_official.txt"] = "evil"
+                });
+            }
+            else
+            {
+                var badZipPath = Path.Combine(_payloadDir, "official", "challenge_pact.zip");
+                Directory.CreateDirectory(Path.GetDirectoryName(badZipPath));
+                File.WriteAllText(badZipPath, "not-a-valid-zip-archive", new UTF8Encoding(false));
+            }
+            WritePayloadCatalog(catalog);
+
+            WriteFile("Mods/custom_name/mod.json", "{ \"id\": \"com.local.survivallog.challenge_pact\", \"version\": \"1.0.0\" }");
+            WriteFile("Mods/custom_name/keep.txt", "original");
+
+            var scan = LocalScanner.Scan(_gameDir, catalog, new[] { _steamLibDir }, _ => false);
+            var plan = InstallPlanner.Build(catalog, scan, new PlanInput
+            {
+                SelectedIds = new HashSet<string> { "challenge_pact" },
+                ConflictDecisions = new Dictionary<string, ConflictAction>
+                {
+                    ["challenge_pact"] = ConflictAction.Overwrite
+                }
+            });
+
+            using (var payload = PayloadSource.OpenAuto(null, _payloadDir))
+            {
+                var summary = InstallEngine.Execute(
+                    catalog,
+                    payload,
+                    scan,
+                    plan,
+                    new InstallExecutionOptions { SkipProcessCheckForTest = true });
+
+                Assert.False(summary.Success);
+                Assert.False(string.IsNullOrEmpty(summary.ErrorMessage));
+            }
+
+            Assert.Equal("original", ReadFile("Mods/custom_name/keep.txt"));
+            Assert.False(Directory.Exists(FullPath("Mods/challenge_pact")));
+            Assert.False(File.Exists(FullPath("Mods/escaped_official.txt")));
+            Assert.Empty(Directory.GetDirectories(FullPath("Mods"), ".sl_stage_*"));
+        }
+
+        [Fact]
+        public void InstallEngine_LockedDisabledFile_FailsCleanlyWithoutCoexistence()
+        {
+            var catalog = BuildTestCatalog();
+            WriteZip("bepinex/SurvivalLog.QuickAction.zip", new Dictionary<string, string>
+            {
+                ["BepInEx/plugins/SurvivalLog.QuickAction.dll"] = "enabled-qa-dll"
+            });
+            WritePayloadCatalog(catalog);
+
+            var disabledPath = WriteFile("BepInEx/plugins/SurvivalLog.QuickAction.dll.disabled", "disabled-qa-dll");
+            var scan = LocalScanner.Scan(_gameDir, catalog, new[] { _steamLibDir }, _ => false);
+            var plan = InstallPlanner.Build(catalog, scan, new PlanInput
+            {
+                SelectedIds = new HashSet<string> { "QuickAction" },
+                ConflictDecisions = new Dictionary<string, ConflictAction>
+                {
+                    ["QuickAction"] = ConflictAction.Overwrite
+                }
+            });
+
+            using (var lockStream = new FileStream(disabledPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            using (var payload = PayloadSource.OpenAuto(null, _payloadDir))
+            {
+                var summary = InstallEngine.Execute(
+                    catalog,
+                    payload,
+                    scan,
+                    plan,
+                    new InstallExecutionOptions { SkipProcessCheckForTest = true });
+
+                Assert.False(summary.Success);
+                Assert.False(string.IsNullOrEmpty(summary.ErrorMessage));
+            }
+
+            Assert.True(File.Exists(disabledPath));
+            Assert.False(File.Exists(FullPath("BepInEx/plugins/SurvivalLog.QuickAction.dll")));
+        }
+
+        [Fact]
+        public void UninstallEngine_LockedPluginFile_FailsCleanlyWithoutFalseSuccess()
+        {
+            var catalog = BuildTestCatalog();
+            var dllPath = WriteFile("BepInEx/plugins/SurvivalLog.ModCenter.dll", "locked-mc-dll");
+            var scan = LocalScanner.Scan(_gameDir, catalog, new[] { _steamLibDir }, _ => false);
+
+            using (var lockStream = new FileStream(dllPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var summary = UninstallEngine.UninstallItems(
+                    catalog,
+                    scan,
+                    new[] { "ModCenter" },
+                    purgeAll: false,
+                    onProgress: null,
+                    skipProcessCheckForTest: true);
+
+                Assert.False(summary.Success);
+                Assert.False(string.IsNullOrEmpty(summary.ErrorMessage));
+            }
+
+            Assert.True(File.Exists(dllPath));
+        }
+
         private static CatalogDocument BuildTestCatalog()
         {
             return new CatalogDocument

@@ -182,7 +182,7 @@ namespace SurvivalLog.Installer.Core.Engine
             var disabledPath = SafeZipExtractor.ResolveSafeDestPath(
                 Path.Combine(gameDir, "BepInEx", "plugins"),
                 item.DllName + ".disabled");
-            FileOps.TryDeleteFile(disabledPath, forbidCfg: true);
+            FileOps.DeleteFileIfExists(disabledPath, forbidCfg: true);
 
             ModCenterCoordinator.ClearDisabledMarker(gameDir, item.DllName);
             var warnings = new List<string>();
@@ -199,7 +199,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 }
 
                 var legacyPath = SafeZipExtractor.ResolveSafeDestPath(gameDir, legacyRel);
-                if (FileOps.TryDeleteFile(legacyPath, forbidCfg: false))
+                if (FileOps.DeleteFileIfExists(legacyPath, forbidCfg: false))
                 {
                     Emit(onProgress, percent, "清理旧件", "info", $"已清理旧文件：{legacyRel}");
                 }
@@ -227,33 +227,43 @@ namespace SurvivalLog.Installer.Core.Engine
             Emit(onProgress, percent, "部署官方 MOD", "info", $"正在部署 {item.Name}...");
 
             var modsDir = Path.Combine(gameDir, "Mods");
-            if (scan.InstalledMods.TryGetValue(item.Id, out var localInfo) &&
-                !string.IsNullOrWhiteSpace(localInfo.ActualPath) &&
-                FileOps.IsPathUnderDirectory(modsDir, localInfo.ActualPath))
-            {
-                FileOps.TryDeleteDirectory(localInfo.ActualPath);
-            }
-
             var targetDir = SafeZipExtractor.ResolveSafeDestPath(modsDir, item.FolderName);
-            FileOps.TryDeleteDirectory(targetDir);
-            Directory.CreateDirectory(targetDir);
-
-            using (var zipStream = payload.OpenEntryStream(item.PayloadPath))
-            using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: false))
+            var stageDir = Path.Combine(modsDir, ".sl_stage_" + Guid.NewGuid().ToString("N"));
+            try
             {
-                foreach (var entry in archive.Entries)
+                using (var zipStream = payload.OpenEntryStream(item.PayloadPath))
+                using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: false))
                 {
-                    if (IsDirectoryEntry(entry))
+                    Directory.CreateDirectory(stageDir);
+                    foreach (var entry in archive.Entries)
                     {
-                        continue;
-                    }
+                        if (IsDirectoryEntry(entry))
+                        {
+                            continue;
+                        }
 
-                    var destPath = SafeZipExtractor.ResolveSafeDestPath(targetDir, entry.FullName);
-                    using (var entryStream = entry.Open())
-                    {
-                        FileOps.WriteStreamAtomic(destPath, entryStream, onlyIfDoesntExist: false, out _);
+                        var destPath = SafeZipExtractor.ResolveSafeDestPath(stageDir, entry.FullName);
+                        using (var entryStream = entry.Open())
+                        {
+                            FileOps.WriteStreamAtomic(destPath, entryStream, onlyIfDoesntExist: false, out _);
+                        }
                     }
                 }
+
+                if (scan.InstalledMods.TryGetValue(item.Id, out var localInfo) &&
+                    !string.IsNullOrWhiteSpace(localInfo.ActualPath) &&
+                    FileOps.IsPathUnderDirectory(modsDir, localInfo.ActualPath) &&
+                    !string.Equals(Path.GetFullPath(localInfo.ActualPath), targetDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    FileOps.TryDeleteDirectory(localInfo.ActualPath);
+                }
+
+                FileOps.TryDeleteDirectory(targetDir);
+                Directory.Move(stageDir, targetDir);
+            }
+            finally
+            {
+                FileOps.BestEffortDeleteDirectory(stageDir);
             }
 
             Emit(onProgress, percent, "部署官方 MOD", "ok", $"已部署：{item.Name}");
