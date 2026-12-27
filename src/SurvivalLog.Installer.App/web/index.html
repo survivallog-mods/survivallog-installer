@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>生存日志 MOD 一键安装器</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #151822;
+      color: #e6eaf2;
+      font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      padding: 28px 34px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      background: #1c2130;
+      max-width: 520px;
+    }
+    h1 { margin: 0 0 10px; font-size: 20px; }
+    p { margin: 6px 0; font-size: 13px; color: #a9b3c6; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>生存日志 MOD 一键安装器</h1>
+    <p id="status">正在连接安装引擎…</p>
+  </div>
+  <script>
+    (function () {
+      const status = document.getElementById("status");
+      if (!window.chrome || !window.chrome.webview) {
+        status.textContent = "未检测到 WebView2 桥接对象。";
+        return;
+      }
+      window.chrome.webview.addEventListener("message", (event) => {
+        const msg = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (msg && msg.id === 1) {
+          status.textContent = msg.ok
+            ? `套件 v${msg.data.catalog.suiteVersion} · 目录：${msg.data.scan.gameDir}`
+            : `初始化失败：${msg.error}`;
+        }
+      });
+      window.chrome.webview.postMessage(JSON.stringify({ id: 1, method: "init", params: {} }));
+    })();
+  </script>
+</body>
+</html>

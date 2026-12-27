@@ -1,0 +1,122 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+namespace SurvivalLog.Installer.App
+{
+    internal static class Program
+    {
+        private const string WebView2DownloadUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            RuntimeBootstrap.Install();
+            return RunAfterBootstrap(args ?? Array.Empty<string>());
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int RunAfterBootstrap(string[] args)
+        {
+            if (args.Any(a => string.Equals(a, "--silent", StringComparison.OrdinalIgnoreCase)))
+            {
+                return SilentCliRunner.Run(args);
+            }
+
+            var devPayloadDir = ReadFlagValue(args, "--payload-dir");
+            var isDevMode = !string.IsNullOrWhiteSpace(devPayloadDir);
+
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            RuntimeBootstrap.EnsureNativeWebView2Loader();
+            if (!IsWebView2RuntimeAvailable())
+            {
+                ShowMissingWebView2Dialog();
+                return 1;
+            }
+
+            Application.Run(new MainForm(devPayloadDir, isDevMode));
+            return 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsWebView2RuntimeAvailable()
+        {
+            try
+            {
+                var version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                return !string.IsNullOrWhiteSpace(version);
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                return false;
+            }
+        }
+
+        private static void ShowMissingWebView2Dialog()
+        {
+            using (var form = new Form())
+            {
+                form.Text = "生存日志 MOD 一键安装器";
+                form.ClientSize = new Size(460, 180);
+                form.FormBorderStyle = FormBorderStyle.FixedDialog;
+                form.MaximizeBox = false;
+                form.MinimizeBox = false;
+                form.StartPosition = FormStartPosition.CenterScreen;
+
+                var label = new Label
+                {
+                    AutoSize = false,
+                    Location = new Point(24, 24),
+                    Size = new Size(412, 82),
+                    Text = "未检测到 Microsoft Edge WebView2 运行时，安装器界面无法启动。\r\n\r\n" +
+                           "请点击下方按钮前往微软官方页面下载安装 Evergreen 运行时，安装完成后重新打开本程序。"
+                };
+
+                var downloadBtn = new Button
+                {
+                    Text = "前往微软官方下载页",
+                    Location = new Point(156, 124),
+                    Size = new Size(176, 34)
+                };
+                downloadBtn.Click += (_, __) =>
+                {
+                    Process.Start(new ProcessStartInfo(WebView2DownloadUrl) { UseShellExecute = true });
+                };
+
+                var closeBtn = new Button
+                {
+                    Text = "退出",
+                    DialogResult = DialogResult.Cancel,
+                    Location = new Point(344, 124),
+                    Size = new Size(92, 34)
+                };
+
+                form.Controls.Add(label);
+                form.Controls.Add(downloadBtn);
+                form.Controls.Add(closeBtn);
+                form.AcceptButton = downloadBtn;
+                form.CancelButton = closeBtn;
+                form.ShowDialog();
+            }
+        }
+
+        private static string ReadFlagValue(string[] args, string flag)
+        {
+            for (var i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                {
+                    return args[i + 1];
+                }
+            }
+
+            return null;
+        }
+    }
+}

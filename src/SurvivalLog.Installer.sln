@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SurvivalLog.Installer.Core"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SurvivalLog.Installer.Tests", "SurvivalLog.Installer.Tests\SurvivalLog.Installer.Tests.csproj", "{81DD9CAE-9674-4220-8075-F65A8B876F39}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SurvivalLog.Installer.App", "SurvivalLog.Installer.App\SurvivalLog.Installer.App.csproj", "{D76B89DE-5D00-48B8-9E4B-5F78E7F80958}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{81DD9CAE-9674-4220-8075-F65A8B876F39}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{81DD9CAE-9674-4220-8075-F65A8B876F39}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{81DD9CAE-9674-4220-8075-F65A8B876F39}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D76B89DE-5D00-48B8-9E4B-5F78E7F80958}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D76B89DE-5D00-48B8-9E4B-5F78E7F80958}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D76B89DE-5D00-48B8-9E4B-5F78E7F80958}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D76B89DE-5D00-48B8-9E4B-5F78E7F80958}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
