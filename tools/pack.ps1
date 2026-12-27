@@ -33,33 +33,19 @@ function Add-FileToZip($Archive, [string]$EntryName, [string]$SourcePath, $Level
     $entry = $Archive.CreateEntry($EntryName.Replace('\', '/'), $Level)
     $inStream = [System.IO.File]::OpenRead($SourcePath)
     $outStream = $entry.Open()
-    try {
-        $inStream.CopyTo($outStream)
-    }
-    finally {
-        $outStream.Dispose()
-        $inStream.Dispose()
-    }
+    try { $inStream.CopyTo($outStream) }
+    finally { $outStream.Dispose(); $inStream.Dispose() }
 }
 
 function Test-OfficialRelativeAllowed([string]$RelPath) {
     $norm = $RelPath.Replace('\', '/')
     $segments = $norm.Split('/')
     foreach ($seg in $segments) {
-        if ($seg.StartsWith('.') -or $seg -match '^(?i)(draft|草稿)$') {
-            return $false
-        }
+        if ($seg.StartsWith('.') -or $seg -match '^(?i)(draft|草稿)$') { return $false }
     }
-
     $ext = [System.IO.Path]::GetExtension($norm).ToLowerInvariant()
-    if ($ext -in @('.blend', '.blend1', '.psd', '.tmp', '.bak')) {
-        return $false
-    }
-
-    if ($segments.Count -eq 1) {
-        return ($norm -ieq 'mod.json' -or $norm -like 'preview.*')
-    }
-
+    if ($ext -in @('.blend', '.blend1', '.psd', '.tmp', '.bak')) { return $false }
+    if ($segments.Count -eq 1) { return ($norm -ieq 'mod.json' -or $norm -like 'preview.*') }
     $allowedDirs = @('data', 'icons', 'models', 'scripts', 'textures', 'audio')
     return ($allowedDirs -contains $segments[0].ToLowerInvariant())
 }
@@ -141,7 +127,7 @@ if ([string]::IsNullOrWhiteSpace($catalog.suiteVersion) -or [string]::IsNullOrWh
 }
 
 if ($RebuildBase) {
-    & (Join-Path $PSScriptRoot 'make_base_zip.ps1')
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'make_base_zip.ps1')
     if ($LASTEXITCODE -ne 0) { throw "make_base_zip.ps1 执行失败（exit=$LASTEXITCODE）。" }
 }
 
@@ -229,16 +215,9 @@ try {
 
     Write-Host '=== 编译 Release 宿主程序 ==='
     & $DotnetExe build $csprojPath -c Release --nologo
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet build 失败（exit=$LASTEXITCODE）。"
-    }
-    if (-not (Test-Path -LiteralPath $hostExePath -PathType Leaf)) {
-        throw "未找到编译输出宿主文件：$hostExePath"
-    }
-
-    if (-not (Test-Path -LiteralPath $OutDir)) {
-        New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-    }
+    if ($LASTEXITCODE -ne 0) { throw "dotnet build 失败（exit=$LASTEXITCODE）。" }
+    if (-not (Test-Path -LiteralPath $hostExePath -PathType Leaf)) { throw "未找到编译输出宿主文件：$hostExePath" }
+    if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 
     $outExe = Join-Path $OutDir "生存日志MOD安装器_v$($catalog.suiteVersion).exe"
     $tmpExe = $outExe + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
