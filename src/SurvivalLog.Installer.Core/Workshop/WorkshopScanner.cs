@@ -171,7 +171,7 @@ namespace SurvivalLog.Installer.Core.Workshop
                 FallbackTitle = cls.FallbackTitle, Title = cls.FallbackTitle, ReadmeText = cls.ReadmeText,
                 TotalSizeBytes = cls.TotalSizeBytes, AcfManifest = candidate.AcfItem?.Manifest,
                 AcfTimeUpdated = candidate.AcfItem?.TimeUpdated ?? 0,
-                ContentFingerprint = WorkshopLedger.ComputeDirectoryContentFingerprint(candidate.ItemDir),
+                ContentFingerprint = WorkshopLedger.ComputeDirectoryContentFingerprint(candidate.ItemDir, warnings),
                 HasPatchers = cls.HasPatchers,
                 Files = cls.Files ?? new List<PlannedFileEntry>(),
                 StrippedBaseFiles = cls.StrippedBaseFiles ?? new List<string>(),

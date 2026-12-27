@@ -106,7 +106,7 @@ namespace SurvivalLog.Installer.Core.Workshop
             }
         }
 
-        public static string ComputeDirectoryContentFingerprint(string itemDir)
+        public static string ComputeDirectoryContentFingerprint(string itemDir, IList<string> warnings = null)
         {
             if (string.IsNullOrWhiteSpace(itemDir) || !Directory.Exists(itemDir))
             {
@@ -117,11 +117,30 @@ namespace SurvivalLog.Installer.Core.Workshop
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
             var records = new List<(string RelLower, long Length, long LastWriteTicks)>();
-            foreach (var filePath in Directory.EnumerateFiles(itemDir, "*", SearchOption.AllDirectories))
+            var pendingDirs = new Stack<string>();
+            pendingDirs.Push(rootFull);
+
+            while (pendingDirs.Count > 0)
             {
-                var info = new FileInfo(filePath);
-                var relLower = info.FullName.Substring(rootFull.Length).Replace('\\', '/').ToLowerInvariant();
-                records.Add((relLower, info.Length, info.LastWriteTimeUtc.Ticks));
+                var currentDir = pendingDirs.Pop();
+                foreach (var filePath in EnumerateSafe(() => Directory.EnumerateFiles(currentDir), currentDir, "文件", warnings))
+                {
+                    try
+                    {
+                        var info = new FileInfo(filePath);
+                        var relLower = info.FullName.Substring(rootFull.Length).Replace('\\', '/').ToLowerInvariant();
+                        records.Add((relLower, info.Length, info.LastWriteTimeUtc.Ticks));
+                    }
+                    catch (Exception ex) when (IsIoAccessException(ex))
+                    {
+                        warnings?.Add($"读取工坊文件指纹失败 '{filePath}': {ex.Message}");
+                    }
+                }
+
+                foreach (var subDir in EnumerateSafe(() => Directory.EnumerateDirectories(currentDir), currentDir, "子目录", warnings))
+                {
+                    pendingDirs.Push(subDir);
+                }
             }
 
             records.Sort((a, b) => string.CompareOrdinal(a.RelLower, b.RelLower));
@@ -143,6 +162,23 @@ namespace SurvivalLog.Installer.Core.Workshop
                 return ToLowerHex(hash, 8);
             }
         }
+
+        private static IEnumerable<string> EnumerateSafe(
+            Func<IEnumerable<string>> enumerate, string dirPath, string kind, IList<string> warnings)
+        {
+            try
+            {
+                return enumerate().ToList();
+            }
+            catch (Exception ex) when (IsIoAccessException(ex))
+            {
+                warnings?.Add($"枚举工坊{kind}失败（已跳过）'{dirPath}': {ex.Message}");
+                return Array.Empty<string>();
+            }
+        }
+
+        private static bool IsIoAccessException(Exception ex) =>
+            ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException;
 
         internal static string NormalizeRelPath(string relPath)
         {

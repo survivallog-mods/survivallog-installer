@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using SurvivalLog.Installer.Core.Scan;
 using SurvivalLog.Installer.Core.Workshop;
@@ -369,6 +371,53 @@ namespace SurvivalLog.Installer.Tests
             Assert.NotEqual(tamperedCheck.ExpectedSha256, tamperedCheck.ActualSha256);
 
             Assert.Equal(cfgBefore, File.ReadAllText(cfgPath, Encoding.UTF8));
+        }
+
+        [Fact]
+        public void ComputeDirectoryContentFingerprint_AndScan_TolerateUnreadableSubdirectory()
+        {
+            var lib = Path.Combine(_tempDir, "SteamLib");
+            CreateLooseDllWorkshopItem(lib, "800001", "Healthy.dll", PeStub);
+            var itemDir = CreateLooseDllWorkshopItem(lib, "800002", "Readable.dll", PeStub);
+
+            var baselineFp = WorkshopLedger.ComputeDirectoryContentFingerprint(itemDir);
+            Assert.Equal(16, baselineFp.Length);
+
+            var lockedDir = Path.Combine(itemDir, "Locked");
+            Directory.CreateDirectory(lockedDir);
+            File.WriteAllBytes(Path.Combine(lockedDir, "Secret.dll"), PeStub);
+
+            var currentUser = WindowsIdentity.GetCurrent().User;
+            var denyRule = new FileSystemAccessRule(
+                currentUser,
+                FileSystemRights.ListDirectory | FileSystemRights.ReadData,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,
+                AccessControlType.Deny);
+
+            var security = Directory.GetAccessControl(lockedDir);
+            security.AddAccessRule(denyRule);
+            Directory.SetAccessControl(lockedDir, security);
+
+            try
+            {
+                var fpWarnings = new List<string>();
+                var actualFp = WorkshopLedger.ComputeDirectoryContentFingerprint(itemDir, fpWarnings);
+                Assert.Equal(baselineFp, actualFp);
+                Assert.NotEmpty(fpWarnings);
+
+                var scan = WorkshopScanner.Scan(_gameDir, new[] { lib }, isRunningOverride: _ => false);
+                Assert.NotEmpty(scan.Warnings);
+                Assert.Equal(2, scan.Items.Count);
+                Assert.Contains(scan.Items, i => i.WorkshopId == "800001");
+                Assert.Equal(baselineFp, scan.Items.Single(i => i.WorkshopId == "800002").ContentFingerprint);
+            }
+            finally
+            {
+                var restore = Directory.GetAccessControl(lockedDir);
+                restore.RemoveAccessRule(denyRule);
+                Directory.SetAccessControl(lockedDir, restore);
+            }
         }
 
         private string CreateLooseDllWorkshopItem(string steamLib, string workshopId, string dllName, byte[] content)
