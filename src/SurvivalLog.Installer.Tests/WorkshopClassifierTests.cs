@@ -397,6 +397,38 @@ namespace SurvivalLog.Installer.Tests
             }
         }
 
+        [Fact]
+        public void Classify_ZipWithBenignDotRootDirectory_SucceedsWhileRejectingTraversalAndNonDirDot()
+        {
+            var okDir = CreateItemDir("benign_dot_root");
+            CreateZip(Path.Combine(okDir, "OkMod.zip"), new[]
+            {
+                ("./", Array.Empty<byte>()),
+                (@".\", Array.Empty<byte>()),
+                ("BepInEx/plugins/Ok.dll", FakePeBytes)
+            });
+
+            var okResult = WorkshopArchiveClassifier.Classify(okDir, "40020");
+            Assert.Equal(WorkshopItemKind.BepInExZip, okResult.Kind);
+            var okFile = Assert.Single(okResult.Files);
+            Assert.Equal("BepInEx/plugins/Ok.dll", okFile.TargetRelPath);
+
+            var badCases = new[] { "../", "./../foo", "." };
+            for (var i = 0; i < badCases.Length; i++)
+            {
+                var badDir = CreateItemDir("bad_dot_case_" + i);
+                CreateZip(Path.Combine(badDir, "Bad.zip"), new[]
+                {
+                    (badCases[i], Array.Empty<byte>()),
+                    ("BepInEx/plugins/Ok.dll", FakePeBytes)
+                });
+
+                var badResult = WorkshopArchiveClassifier.Classify(badDir, "4002" + (i + 1));
+                Assert.Equal(WorkshopItemKind.Unsupported, badResult.Kind);
+                Assert.Equal(UnsupportedReason.UnsafePath, badResult.UnsupportedReason);
+            }
+        }
+
         private string CreateItemDir(string name)
         {
             var dir = Path.Combine(_tempDir, name);

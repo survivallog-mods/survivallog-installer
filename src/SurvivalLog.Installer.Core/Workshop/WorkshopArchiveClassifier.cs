@@ -138,6 +138,11 @@ namespace SurvivalLog.Installer.Core.Workshop
                     foreach (var entry in archive.Entries)
                     {
                         var isDir = IsDirectoryEntry(entry.FullName);
+                        if (isDir)
+                        {
+                            var trimmedDir = entry.FullName.TrimEnd('/', '\\');
+                            if (trimmedDir.Length == 0 || trimmedDir == ".") continue;
+                        }
                         if (!TryNormalizeAndValidateEntryPath(entry.FullName, isDir, out var cleanPath))
                             return BuildUnsupported(UnsupportedReason.UnsafePath, "压缩包包含越界或非法路径，已拒绝自动安装", title, rootReadme, totalDirSize, zipPath);
                         if (!isDir) entries.Add(new LogicalEntry { ZipEntry = entry, LogicalPath = cleanPath, Length = entry.Length });

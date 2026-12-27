@@ -365,24 +365,30 @@
     bindRescanBtn();
 
     const entries = evt.entries && typeof evt.entries === 'object' ? evt.entries : {};
-    const touchedIds = new Set();
+    const touched = new Map();
     state.items.forEach((item) => {
       const meta = entries[item.workshopId];
       if (!meta) {
-        if (prevOffline !== state.offline && !item.hasCover) touchedIds.add(item.workshopId);
+        if (prevOffline !== state.offline && !item.hasCover) touched.set(item.workshopId, true);
         return;
       }
-      if (meta.title) item.title = meta.title;
+      const prevHasCover = Boolean(item.hasCover);
+      const prevToken = item.coverVersionToken || null;
+      const trimmedTitle = typeof meta.title === 'string' ? meta.title.trim() : '';
+      if (trimmedTitle) item.title = trimmedTitle;
       if (typeof meta.hasCover === 'boolean') item.hasCover = meta.hasCover;
-      if (Object.prototype.hasOwnProperty.call(meta, 'coverVersionToken')) item.coverVersionToken = meta.coverVersionToken;
+      if (Object.prototype.hasOwnProperty.call(meta, 'coverVersionToken')) item.coverVersionToken = meta.coverVersionToken || null;
       if (Array.isArray(meta.tags)) item.tags = meta.tags;
-      touchedIds.add(item.workshopId);
+      const coverChanged = prevHasCover !== Boolean(item.hasCover)
+        || prevToken !== (item.coverVersionToken || null)
+        || prevOffline !== state.offline;
+      touched.set(item.workshopId, coverChanged);
     });
 
-    touchedIds.forEach((id) => {
+    touched.forEach((coverChanged, id) => {
       const cardEl = cardsSlot.querySelector(`[data-card-id="${CSS.escape(id)}"]`);
       const item = state.items.find((i) => i.workshopId === id);
-      if (cardEl && item) views.patchCardMeta(cardEl, item, state.offline);
+      if (cardEl && item) views.patchCardMeta(cardEl, item, state.offline, coverChanged);
     });
   }
 

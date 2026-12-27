@@ -81,6 +81,7 @@ namespace SurvivalLog.Installer.Core.Workshop
 
                 var approved = WorkshopSyncHelpers.HasApprovedExternalOverwrite(itemPlan, oldRel);
                 var oldDest = SafeZipExtractor.ResolveSafeDestPath(gameDir, oldRel);
+                var deletedAny = false;
                 foreach (var candidatePath in new[] { oldDest, oldDest + WorkshopSyncHelpers.DisabledSuffix })
                 {
                     if (!File.Exists(candidatePath))
@@ -101,7 +102,13 @@ namespace SurvivalLog.Installer.Core.Workshop
                     if (FileOps.DeleteFileIfExists(candidatePath, forbidCfg: true))
                     {
                         WorkshopSyncHelpers.PruneEmptyParentDirs(gameDir, candidatePath);
+                        deletedAny = true;
                     }
+                }
+
+                if (deletedAny)
+                {
+                    WorkshopSyncHelpers.CoordinateModCenterForPluginRelPath(gameDir, oldRel, warnings);
                 }
             }
         }

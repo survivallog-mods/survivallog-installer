@@ -14,6 +14,45 @@ namespace SurvivalLog.Installer.Core.Workshop
         internal const string PatchersPrefix = "BepInEx/patchers/";
         internal const string DisabledSuffix = ".disabled";
 
+        internal static (bool Exists, bool IsModified, bool IsDisabledCopy, string ActualRelPath, string ActualSha256)
+            InspectFileCopies(string destPath, string relPath, string expectedSha256)
+        {
+            var disabledPath = destPath + DisabledSuffix;
+            var activeExists = File.Exists(destPath);
+            var disabledExists = File.Exists(disabledPath);
+            if (!activeExists && !disabledExists)
+            {
+                return (false, false, false, null, null);
+            }
+
+            var hasExpected = !string.IsNullOrEmpty(expectedSha256);
+            string activeSha = null;
+            if (activeExists)
+            {
+                activeSha = WorkshopLedger.ComputeFileSha256(destPath);
+                if (hasExpected && !string.Equals(activeSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, true, false, relPath, activeSha);
+                }
+            }
+
+            if (disabledExists)
+            {
+                var disabledSha = WorkshopLedger.ComputeFileSha256(disabledPath);
+                if (hasExpected && !string.Equals(disabledSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, true, true, relPath + DisabledSuffix, disabledSha);
+                }
+
+                if (!activeExists)
+                {
+                    return (true, false, true, relPath + DisabledSuffix, disabledSha);
+                }
+            }
+
+            return (true, false, false, relPath, activeSha);
+        }
+
         internal static bool IsAnyCopyModified(string destPath, string expectedSha256)
         {
             if (string.IsNullOrEmpty(expectedSha256))
@@ -85,7 +124,7 @@ namespace SurvivalLog.Installer.Core.Workshop
             }
 
             var pluginRel = StripDisabledSuffix(normalized.Substring(PluginsPrefix.Length));
-            if (string.IsNullOrWhiteSpace(pluginRel))
+            if (string.IsNullOrWhiteSpace(pluginRel) || !pluginRel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }

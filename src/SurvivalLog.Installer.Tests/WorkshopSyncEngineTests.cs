@@ -405,6 +405,61 @@ namespace SurvivalLog.Installer.Tests
         }
 
         [Fact]
+        public void ExecuteSync_UpdateWithRenamedDll_CoordinatesModCenterForObsoleteDll()
+        {
+            var oldDll = WriteGameFile("BepInEx/plugins/OldMod.dll", PeStubV1);
+            var oldAsset = WriteGameFile("BepInEx/plugins/OldMod.assets", new byte[] { 1, 2, 3 });
+            WriteGameFile(
+                ModCenterCoordinator.ModCenterCfgRelPath,
+                Utf8NoBom.GetBytes("[DisabledTp]\r\nOldMod.dll = true\r\nKeepOther.dll = true\r\n"));
+            WriteGameFile(
+                ModCenterCoordinator.PendingJsonRelPath,
+                Utf8NoBom.GetBytes("{\"ops\":[{\"op\":\"disable\",\"target\":\"plugins/OldMod.dll\"},{\"op\":\"disable\",\"target\":\"plugins/KeepOther.dll\"}]}"));
+
+            var ledger = new WorkshopLedgerDocument();
+            ledger.Entries["400002"] = new WorkshopLedgerEntry
+            {
+                WorkshopId = "400002",
+                Title = "RenameMcMod",
+                AcfManifest = "1",
+                AcfTimeUpdated = 100,
+                InstalledAtUtc = DateTime.UtcNow.AddDays(-2),
+                Files =
+                {
+                    new WorkshopLedgerFile { RelPath = "BepInEx/plugins/OldMod.dll", Sha256 = WorkshopLedger.ComputeFileSha256(oldDll) },
+                    new WorkshopLedgerFile { RelPath = "BepInEx/plugins/OldMod.assets", Sha256 = WorkshopLedger.ComputeFileSha256(oldAsset) }
+                }
+            };
+            WorkshopLedger.Save(_gameDir, ledger);
+
+            CreateBepInExZipWorkshopItem("400002", "RenameMcMod.zip", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/NewMod.dll"] = PeStubV2
+            });
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            var plan = WorkshopScanner.PreviewSync(scan, includeBase: false, new[] { "400002" });
+            var summary = WorkshopSyncEngine.ExecuteSync(
+                null,
+                scan,
+                plan,
+                new WorkshopSyncOptions { SkipProcessCheckForTest = true });
+
+            Assert.True(summary.Success, summary.ErrorMessage);
+            Assert.False(File.Exists(oldDll));
+            Assert.False(File.Exists(oldAsset));
+            Assert.Equal(PeStubV2, File.ReadAllBytes(FullGamePath("BepInEx/plugins/NewMod.dll")));
+
+            var mcCfg = File.ReadAllText(FullGamePath(ModCenterCoordinator.ModCenterCfgRelPath), Encoding.UTF8);
+            Assert.Contains("OldMod.dll = false", mcCfg);
+            Assert.Contains("KeepOther.dll = true", mcCfg);
+
+            var pending = File.ReadAllText(FullGamePath(ModCenterCoordinator.PendingJsonRelPath), Encoding.UTF8);
+            Assert.DoesNotContain("OldMod.dll", pending);
+            Assert.Contains("KeepOther.dll", pending);
+        }
+
+        [Fact]
         public void ExecuteSync_SameOwnerModifiedAfterPreview_RefusesSilentOverwriteAndPreservesObsoleteFile()
         {
             var keepPath = WriteGameFile("BepInEx/plugins/Keep.dll", PeStubV1);

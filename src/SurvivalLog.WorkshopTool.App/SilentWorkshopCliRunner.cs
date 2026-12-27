@@ -279,21 +279,21 @@ namespace SurvivalLog.WorkshopTool.App
 
                 if (Eq(token, "--dev-payload"))
                 {
-                    if (!TryReadValue(args, ref i, token, out var val, out error)) return false;
+                    if (!TryReadValue(args, ref i, token, out var val, out error, rejectWhitespace: true)) return false;
                     opts.DevPayloadDir = val;
                     continue;
                 }
 
                 if (Eq(token, "--game-dir"))
                 {
-                    if (!TryReadValue(args, ref i, token, out var val, out error)) return false;
+                    if (!TryReadValue(args, ref i, token, out var val, out error, rejectWhitespace: true)) return false;
                     opts.GameDir = val;
                     continue;
                 }
 
                 if (Eq(token, "--workshop-dir"))
                 {
-                    if (!TryReadValue(args, ref i, token, out var val, out error)) return false;
+                    if (!TryReadValue(args, ref i, token, out var val, out error, rejectWhitespace: true)) return false;
                     opts.WorkshopDirs.Add(val);
                     continue;
                 }
@@ -410,7 +410,7 @@ namespace SurvivalLog.WorkshopTool.App
             return true;
         }
 
-        private static bool TryReadValue(string[] args, ref int index, string flag, out string value, out string error)
+        private static bool TryReadValue(string[] args, ref int index, string flag, out string value, out string error, bool rejectWhitespace = false)
         {
             value = null;
             error = null;
@@ -421,6 +421,12 @@ namespace SurvivalLog.WorkshopTool.App
             }
 
             value = args[++index];
+            if (rejectWhitespace && string.IsNullOrWhiteSpace(value))
+            {
+                error = $"参数 {flag} 的取值不能为空或纯空白。";
+                return false;
+            }
+
             return true;
         }
 

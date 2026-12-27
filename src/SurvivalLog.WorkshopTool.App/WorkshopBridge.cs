@@ -178,12 +178,15 @@ namespace SurvivalLog.WorkshopTool.App
                 if (ct.IsCancellationRequested || IsDisposeRequested() || generation != GetCurrentGeneration()) return;
 
                 var entries = new Dictionary<string, object>(StringComparer.Ordinal);
+                var coverStates = new Dictionary<string, (bool HasCover, string Token)>(StringComparer.Ordinal);
                 foreach (var kv in fetchResult.Entries)
                 {
                     var hasCover = metaClient.TryResolveCoverFile(kv.Key, out var coverPath, out _);
+                    var coverToken = hasCover ? ComputeCoverToken(coverPath) : null;
+                    coverStates[kv.Key] = (hasCover, coverToken);
                     var obj = JObject.FromObject(kv.Value, Serializer);
                     obj["hasCover"] = hasCover;
-                    obj["coverVersionToken"] = hasCover ? ComputeCoverToken(coverPath) : null;
+                    obj["coverVersionToken"] = coverToken;
                     entries[kv.Key] = obj;
                 }
 
@@ -195,10 +198,10 @@ namespace SurvivalLog.WorkshopTool.App
                         {
                             if (!fetchResult.Entries.TryGetValue(item.WorkshopId, out var entry)) continue;
                             if (!string.IsNullOrWhiteSpace(entry.Title)) item.Title = entry.Title;
-                            if (metaClient.TryResolveCoverFile(item.WorkshopId, out var coverPath, out _))
+                            if (coverStates.TryGetValue(item.WorkshopId, out var cover))
                             {
-                                item.HasCover = true;
-                                item.CoverVersionToken = ComputeCoverToken(coverPath);
+                                item.HasCover = cover.HasCover;
+                                item.CoverVersionToken = cover.HasCover ? cover.Token : null;
                             }
                         }
                     }
@@ -282,9 +285,8 @@ namespace SurvivalLog.WorkshopTool.App
             {
                 case "plugins":
                     var gameDir = GetLastScanOrThrow().GameDir;
-                    var target = PickExistingDir(Path.Combine(gameDir, "BepInEx", "plugins"), Path.Combine(gameDir, "BepInEx"), gameDir);
-                    if (target == null) { SendError(id, "游戏目录不存在。"); return; }
-                    StartExplorer(target);
+                    if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir)) { SendError(id, "尚未定位到有效游戏目录。"); return; }
+                    StartExplorer(PickExistingDir(Path.Combine(gameDir, "BepInEx", "plugins"), Path.Combine(gameDir, "BepInEx"), gameDir));
                     break;
                 case "workshopItem":
                     if (!IsAsciiDigits(workshopId)) { SendError(id, "无效的工坊条目 ID。"); return; }

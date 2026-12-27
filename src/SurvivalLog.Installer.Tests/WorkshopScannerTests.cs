@@ -374,6 +374,79 @@ namespace SurvivalLog.Installer.Tests
         }
 
         [Fact]
+        public void PreviewUninstall_AndPreviewSync_DetectModifiedDisabledCopyWhenActiveCopyMatchesLedger()
+        {
+            var lib = Path.Combine(_tempDir, "SteamLib");
+            CreateBepInExWorkshopItem(lib, "710001", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/Foo.dll"] = new byte[] { 0x4D, 0x5A, 0x02, 0x02 }
+            });
+            var origBytes = new byte[] { 0x4D, 0x5A, 0x11, 0x11 };
+            var tamperedBytes = new byte[] { 0x4D, 0x5A, 0xEE, 0xEE };
+            var activePath = WriteGameFile(@"BepInEx\plugins\Foo.dll", origBytes);
+            var disabledPath = WriteGameFile(@"BepInEx\plugins\Foo.dll.disabled", tamperedBytes);
+            var expectedSha = WorkshopLedger.ComputeFileSha256(activePath);
+
+            var ledger = new WorkshopLedgerDocument();
+            ledger.Entries["710001"] = new WorkshopLedgerEntry
+            {
+                WorkshopId = "710001", Title = "DualCopyMod", InstalledAtUtc = DateTime.UtcNow,
+                Files = { new WorkshopLedgerFile { RelPath = "BepInEx/plugins/Foo.dll", Sha256 = expectedSha, IsConfig = false } }
+            };
+            WorkshopLedger.Save(_gameDir, ledger);
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { lib }, isRunningOverride: _ => false);
+            var uninstallItem = Assert.Single(WorkshopScanner.PreviewUninstall(scan, new[] { "710001" }).Items);
+            Assert.True(uninstallItem.HasExternallyModifiedFiles);
+            var fileCheck = Assert.Single(uninstallItem.Files);
+            Assert.True(fileCheck.IsExternallyModified);
+            Assert.True(fileCheck.IsDisabledCopy);
+            Assert.Equal(WorkshopLedger.ComputeFileSha256(disabledPath), fileCheck.ActualSha256);
+
+            var syncItem = Assert.Single(WorkshopScanner.PreviewSync(scan, includeBase: true, new[] { "710001" }).Items);
+            Assert.Contains(syncItem.Conflicts, c =>
+                c.Kind == WorkshopConflictKind.ExternallyModifiedOnUpdate
+                && c.TargetRelPath == "BepInEx/plugins/Foo.dll"
+                && c.ExistingRelPath == "BepInEx/plugins/Foo.dll.disabled");
+        }
+
+        [Fact]
+        public void PreviewUninstall_AndPreviewSync_ExcludeNonRemovableNonCfgUnderConfig()
+        {
+            var lib = Path.Combine(_tempDir, "SteamLib");
+            CreateBepInExWorkshopItem(lib, "720001", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/Real.dll"] = PeStub
+            });
+            var dllPath = WriteGameFile(@"BepInEx\plugins\Real.dll", PeStub);
+            var jsonPath = WriteGameFile(@"BepInEx\config\MyMod.json", Utf8NoBom.GetBytes("{\"v\":1}"));
+            var jsonSha = WorkshopLedger.ComputeFileSha256(jsonPath);
+            File.WriteAllText(jsonPath, "{\"v\":2}", Utf8NoBom);
+
+            var ledger = new WorkshopLedgerDocument();
+            ledger.Entries["720001"] = new WorkshopLedgerEntry
+            {
+                WorkshopId = "720001", Title = "ConfigJsonMod", InstalledAtUtc = DateTime.UtcNow,
+                Files =
+                {
+                    new WorkshopLedgerFile { RelPath = "BepInEx/plugins/Real.dll", Sha256 = WorkshopLedger.ComputeFileSha256(dllPath), IsConfig = false },
+                    new WorkshopLedgerFile { RelPath = "BepInEx/config/MyMod.json", Sha256 = jsonSha, IsConfig = false }
+                }
+            };
+            WorkshopLedger.Save(_gameDir, ledger);
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { lib }, isRunningOverride: _ => false);
+            var uninstallItem = Assert.Single(WorkshopScanner.PreviewUninstall(scan, new[] { "720001" }).Items);
+            Assert.False(uninstallItem.HasExternallyModifiedFiles);
+            Assert.Single(uninstallItem.Files, f => f.RelPath == "BepInEx/plugins/Real.dll");
+            Assert.DoesNotContain(uninstallItem.Files, f => f.RelPath == "BepInEx/config/MyMod.json");
+
+            var syncItem = Assert.Single(WorkshopScanner.PreviewSync(scan, includeBase: true, new[] { "720001" }).Items);
+            Assert.DoesNotContain(syncItem.Conflicts, c =>
+                c.Kind == WorkshopConflictKind.ExternallyModifiedOnUpdate && c.TargetRelPath == "BepInEx/config/MyMod.json");
+        }
+
+        [Fact]
         public void ComputeDirectoryContentFingerprint_AndScan_TolerateUnreadableSubdirectory()
         {
             var lib = Path.Combine(_tempDir, "SteamLib");

@@ -101,17 +101,13 @@ namespace SurvivalLog.Installer.Core.Workshop
                 foreach (var file in GetNonConfigLedgerFiles(entry))
                 {
                     var rel = WorkshopLedger.NormalizeRelPath(file.RelPath);
+                    if (!WorkshopSyncHelpers.IsRemovableWorkshopPath(rel)) continue;
                     var dest = ResolveGameRelPath(scan.GameDir, rel);
-                    var activeExists = dest != null && File.Exists(dest);
-                    var disabledExists = !activeExists && dest != null && File.Exists(dest + DisabledSuffix);
-                    var exists = activeExists || disabledExists;
-                    var actualSha = exists ? WorkshopLedger.ComputeFileSha256(activeExists ? dest : dest + DisabledSuffix) : null;
-                    var isModified = exists && !string.IsNullOrEmpty(file.Sha256)
-                        && !string.Equals(actualSha, file.Sha256, StringComparison.OrdinalIgnoreCase);
+                    var copy = dest != null ? WorkshopSyncHelpers.InspectFileCopies(dest, rel, file.Sha256) : default;
                     itemPlan.Files.Add(new WorkshopUninstallFileCheck
                     {
-                        RelPath = rel, ExistsOnDisk = exists, ExpectedSha256 = file.Sha256,
-                        ActualSha256 = actualSha, IsExternallyModified = isModified, IsDisabledCopy = disabledExists
+                        RelPath = rel, ExistsOnDisk = copy.Exists, ExpectedSha256 = file.Sha256,
+                        ActualSha256 = copy.ActualSha256, IsExternallyModified = copy.IsModified, IsDisabledCopy = copy.IsDisabledCopy
                     });
                 }
                 itemPlan.HasExternallyModifiedFiles = itemPlan.Files.Any(f => f.IsExternallyModified);
@@ -276,7 +272,7 @@ namespace SurvivalLog.Installer.Core.Workshop
 
             foreach (var oldKv in xLedgerFiles)
             {
-                if (!plannedNonConfig.Contains(oldKv.Key))
+                if (!plannedNonConfig.Contains(oldKv.Key) && WorkshopSyncHelpers.IsRemovableWorkshopPath(oldKv.Key))
                     FlagExternallyModifiedIfChanged(gameDir, item.WorkshopId, oldKv.Key, oldKv.Value.Sha256,
                         "旧版本文件 '{0}' 已被外部（如 ModCenter 或手动操作）修改，更新清理将移除该改动。", itemPlan.Conflicts);
             }
@@ -323,18 +319,14 @@ namespace SurvivalLog.Installer.Core.Workshop
             var dest = ResolveGameRelPath(gameDir, relPath);
             if (dest == null) return;
 
-            var activeExists = File.Exists(dest);
-            var disabledExists = !activeExists && File.Exists(dest + DisabledSuffix);
-            if (!activeExists && !disabledExists) return;
+            var copy = WorkshopSyncHelpers.InspectFileCopies(dest, relPath, expectedSha256);
+            if (!copy.IsModified) return;
 
-            var actualRel = activeExists ? relPath : relPath + DisabledSuffix;
-            var actualSha = WorkshopLedger.ComputeFileSha256(activeExists ? dest : dest + DisabledSuffix);
-            if (!string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
-                conflicts.Add(new WorkshopConflict
-                {
-                    Kind = WorkshopConflictKind.ExternallyModifiedOnUpdate, TargetRelPath = relPath,
-                    ExistingRelPath = actualRel, ExistingOwnerWorkshopId = workshopId, Reason = string.Format(reasonFormat, actualRel)
-                });
+            conflicts.Add(new WorkshopConflict
+            {
+                Kind = WorkshopConflictKind.ExternallyModifiedOnUpdate, TargetRelPath = relPath,
+                ExistingRelPath = copy.ActualRelPath, ExistingOwnerWorkshopId = workshopId, Reason = string.Format(reasonFormat, copy.ActualRelPath)
+            });
         }
 
         private static void CheckLayer2DuplicateDll(

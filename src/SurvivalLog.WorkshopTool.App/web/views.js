@@ -310,11 +310,13 @@
       </div>`;
   }
 
-  function patchCardMeta(cardEl, item, offline) {
+  function patchCardMeta(cardEl, item, offline, updateCover = true) {
     if (!cardEl || !item) return;
     const title = getDisplayTitle(item);
-    const mediaEl = cardEl.querySelector('.card-cover-media');
-    if (mediaEl) mediaEl.innerHTML = renderCoverMedia(item, offline);
+    if (updateCover) {
+      const mediaEl = cardEl.querySelector('.card-cover-media');
+      if (mediaEl) mediaEl.innerHTML = renderCoverMedia(item, offline);
+    }
     const titleEl = cardEl.querySelector('.card-title');
     if (titleEl) { titleEl.textContent = title; titleEl.title = title; }
     const checkBtn = cardEl.querySelector('.cover-check');
