@@ -14,12 +14,12 @@
   - 正式设计文档（已确认）：[2026-12-27-installer-v3-design.md](superpowers/specs/2026-12-27-installer-v3-design.md)
   - 决策记录（ADR）：[docs/adr/](adr/)（001–003）
   - 实施计划：[2026-12-27-installer-v3.md](superpowers/plans/2026-12-27-installer-v3.md)
-- **项目 B：轻量绿色 Steam 工坊 BepInEx 安装工具** —— **待开始**（复用项目 A 的 `SurvivalLog.Installer.Core` 与 `net48 + WebView2` 单文件外壳）
+- **项目 B：轻量绿色 Steam 工坊 BepInEx 安装工具** —— **已完成核心引擎、单文件 WebView2 宿主、生产前端、打包流水线与端到端沙箱回归**（复用项目 A 的 `SurvivalLog.Installer.Core` 与 `net48 + WebView2` 单文件外壳）
 
 ### 目录现状
-- `src/`：`SurvivalLog.Installer.Core`、`SurvivalLog.Installer.App`（`net48` + WebView2 + `--silent` CLI）、`SurvivalLog.Installer.Tests`（46 条核心单元测试）。
+- `src/`：`SurvivalLog.Installer.Core`、`SurvivalLog.Installer.App`（`net48` + WebView2 + `--silent` CLI）、`SurvivalLog.WorkshopTool.App`（`net48` + WebView2 + `--silent` CLI）、`SurvivalLog.Installer.Tests`（100 条单元测试）。
 - `catalog/`：`catalog.json`（28 项唯一事实源）。
-- `tools/`：`make_base_zip.ps1`、`pack.ps1`、`install_notes.tpl.txt`、`test_installer.ps1`（产物落 `dist/`、重建基座落 `cache/`，均已 git 忽略）。
+- `tools/`：`make_base_zip.ps1`、`pack.ps1`、`install_notes.tpl.txt`、`test_installer.ps1`、`pack-workshop.ps1`、`test_workshop_tool.ps1`（产物落 `dist/`、重建基座落 `cache/`，均已 git 忽略）。
 - `legacy-inno/`：已从 `survivallog-mods\suite` 迁出的旧版 Inno Setup 7 资产与脚本，待新安装器验收后由作者决定归档或清理。
 - `docs/`：路线图、定稿交互原型、设计规格文档。
 
@@ -27,7 +27,9 @@
 - 一键打包并自动跑 7 项端到端沙箱回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack.ps1`（附加 `-RebuildBase` 从本机游戏目录重建 `cache\SurvivalLog.Base.zip`；`-SkipTest` 跳过回归）
 - 单独重建基座缓存：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_base_zip.ps1`
 - 单独跑端到端沙箱回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_installer.ps1 -InstallerExe dist\生存日志MOD安装器_v3.0.0.exe`
-- 跑核心单元测试：`E:\Game\Mod\survivallog-mods\sdk\dotnet\dotnet.exe test src\SurvivalLog.Installer.Tests\SurvivalLog.Installer.Tests.csproj`
+- 跑核心单元测试：`E:\Game\Mod\survivallog-mods\sdk\dotnet\dotnet.exe test src\SurvivalLog.Installer.sln -c Release`
+- 工坊同步助手一键打包并自动跑 7 项端到端沙箱回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack-workshop.ps1`（附加 `-RebuildBase` 重建 `cache\SurvivalLog.Base.zip`；`-SkipTest` 跳过回归；支持 `-ToolVersion` / `-BaseVersion`）
+- 单独跑工坊同步助手端到端沙箱回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_workshop_tool.ps1 -ToolExe dist\生存日志工坊MOD同步助手_v1.0.0.exe`
 
 ---
 
@@ -46,14 +48,9 @@
 
 ---
 
-## 三、项目 B：轻量绿色 Steam 工坊 BepInEx 安装工具（待开始）
+## 三、项目 B：轻量绿色 Steam 工坊 BepInEx 安装工具（已完成）
 
-### 已确认定位与调研结论
-- **独立、轻量、免安装的绿色工具**，直接复用项目 A 的 `net48 + WebView2` 单文件外壳（约 1.5–2 MB）与 Steam/部署核心库，面向玩家高频订阅创意工坊 BepInEx 插件的场景。
-- **本地调研结论**：Steam 仅下载 `contentfolder` 内容（BepInEx 条目本地只有 `.zip` 与 `说明.txt`，无标题和封面图），需调用 Steam 公开接口 `GetPublishedFileDetails`（免登录、免 Key）批量拉取封面图与标题并做本地缓存，断网时降级读本地文件。
-
-### 留待项目 A 完成后正式启动讨论的事项
-1. 仅面向《生存日志》（AppID `4164790`），还是预留扩展其他 Unity/BepInEx 游戏；
-2. 未装基座时的引导方式；
-3. 兼容多种第三方作者打包结构（含 `BepInEx/`、散装 dll、rar/7z 等）与基座保护规则；
-4. 本地安装台账与「工坊有更新 / 一键卸载」机制。
+### 已落地能力与验证范围
+- **独立绿色单文件工具**：复用项目 A 的 `SurvivalLog.Installer.Core` 与 `net48 + WebView2` 单文件外壳，内置 1 项精简 `SLPK0001` 基座载荷（`SurvivalLog.Base.zip`），产物输出至 `dist\生存日志工坊MOD同步助手_v1.0.0.exe`。
+- **引擎与交互**：支持 ACF 与目录指纹扫描、ZIP/散装 DLL/解压 `BepInEx/` 分类与边界识别、基座与根目录 `version.dll` 剥离保护、同批冲突与磁盘冲突裁决（含 `.disabled` + `ModCenter` 协调）、改名旧件清理与 `.cfg` 保留、退订孤儿清理与外部修改 SHA-256 卸载保护、Steam 元数据批量拉取与本地封面缓存。
+- **验证闸门**：`tools\pack-workshop.ps1` 自动校验基座包、编译 Release 宿主、封装单文件载荷并调用 `tools\test_workshop_tool.ps1` 在独立 `%TEMP%` 沙箱执行 7 项端到端回归（`--offline --skip-process-check`）。
