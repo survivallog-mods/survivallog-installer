@@ -74,8 +74,11 @@
   }
 
   function applyScanResult(res) {
+    if (!res) return false;
+    const nextGen = Number(res.generation) || 0;
+    if (nextGen > 0 && nextGen < state.scanGeneration) return false;
     const prevBaseState = state.baseState;
-    state.scanGeneration = Number(res.generation) || state.scanGeneration;
+    state.scanGeneration = nextGen || state.scanGeneration;
     state.gameDir = res.gameDir || '';
     state.validGameDir = Boolean(res.validGameDir);
     state.gameRunning = Boolean(res.gameRunning);
@@ -107,6 +110,7 @@
       state.tab = actionable > 0 ? 'actionable' : 'all';
       state.hasInitializedTab = true;
     }
+    return true;
   }
 
   async function runScan({ gameDir, refreshMeta } = {}) {
@@ -116,11 +120,16 @@
     bindRescanBtn();
     try {
       const res = await rpc.scan({ gameDir: gameDir || '', refreshMeta: Boolean(refreshMeta) });
-      applyScanResult(res);
+      const applied = applyScanResult(res);
       state.initLoading = false;
       state.scanning = false;
-      renderAll();
-      if (refreshMeta) showToast('已重新扫描 Steam 创意工坊');
+      if (applied) {
+        renderAll();
+        if (refreshMeta) showToast('已重新扫描 Steam 创意工坊');
+      } else {
+        topEnvEl.innerHTML = views.renderTopEnv(state);
+        bindRescanBtn();
+      }
     } catch (err) {
       state.initLoading = false;
       state.scanning = false;
@@ -168,11 +177,17 @@
     const changeDir = document.getElementById('btnChangeDir');
     if (changeDir) changeDir.onclick = browseGameDir;
     const openPlugins = document.getElementById('btnOpenPlugins');
-    if (openPlugins) openPlugins.onclick = () => rpc.openPath('plugins').catch((err) => showToast(err.message));
+    if (openPlugins) {
+      openPlugins.onclick = () => {
+        if (state.executing) return;
+        rpc.openPath('plugins').catch((err) => showToast(err.message));
+      };
+    }
 
     const selectAll = document.getElementById('btnSelectAll');
     if (selectAll) {
       selectAll.onclick = () => {
+        if (state.executing) return;
         const selectable = state.items.filter(views.canSelectForSync);
         const allSelected = selectable.length > 0 && selectable.every((i) => state.selectedIds.has(i.workshopId));
         selectable.forEach((i) => {
@@ -186,6 +201,7 @@
     const batchRun = document.getElementById('btnBatchRun');
     if (batchRun) {
       batchRun.onclick = () => {
+        if (state.executing) return;
         const workshopIds = state.items.filter((i) => views.canSelectForSync(i) && state.selectedIds.has(i.workshopId)).map((i) => i.workshopId);
         const includeBase = state.validGameDir && state.baseState !== 'Installed' && Boolean(state.bundledBaseVersion) && state.baseChecked;
         if (!includeBase && workshopIds.length === 0) return;
@@ -202,6 +218,7 @@
     const toggleBase = document.getElementById('btnToggleBase');
     if (toggleBase) {
       toggleBase.onclick = () => {
+        if (state.executing) return;
         state.baseChecked = !state.baseChecked;
         bannersSlot.innerHTML = views.renderBanners(state);
         bindBannerButtons();
@@ -211,15 +228,24 @@
     }
     const inspectBase = document.getElementById('btnInspectBase');
     if (inspectBase) {
-      inspectBase.onclick = () => modals.openInspectBase(state.baseState, state.bundledBaseVersion, state.baseMissingParts);
+      inspectBase.onclick = () => {
+        if (state.executing) return;
+        modals.openInspectBase(state.baseState, state.bundledBaseVersion, state.baseMissingParts);
+      };
     }
     const installBaseOnly = document.getElementById('btnInstallBaseOnly');
     if (installBaseOnly) {
-      installBaseOnly.onclick = () => modals.openSync({ includeBase: true, workshopIds: [], baseVersion: state.bundledBaseVersion });
+      installBaseOnly.onclick = () => {
+        if (state.executing) return;
+        modals.openSync({ includeBase: true, workshopIds: [], baseVersion: state.bundledBaseVersion });
+      };
     }
     const jumpIssues = document.getElementById('btnJumpIssues');
     if (jumpIssues) {
-      jumpIssues.onclick = () => switchTab('issues');
+      jumpIssues.onclick = () => {
+        if (state.executing) return;
+        switchTab('issues');
+      };
     }
   }
 
@@ -246,12 +272,18 @@
     const emptyBrowse = document.getElementById('btnEmptyBrowse');
     if (emptyBrowse) emptyBrowse.onclick = browseGameDir;
     const openWs = document.getElementById('btnOpenWorkshopPage');
-    if (openWs) openWs.onclick = () => rpc.openPath('workshopPage').catch((err) => showToast(err.message));
+    if (openWs) {
+      openWs.onclick = () => {
+        if (state.executing) return;
+        rpc.openPath('workshopPage').catch((err) => showToast(err.message));
+      };
+    }
     const emptyRescan = document.getElementById('btnEmptyRescan');
     if (emptyRescan) emptyRescan.onclick = () => runScan({ gameDir: state.gameDir, refreshMeta: true });
   }
 
   function switchTab(nextTab) {
+    if (state.executing) return;
     state.tab = nextTab;
     toolbarSlot.querySelectorAll('[data-tab]').forEach((btn) => {
       const active = btn.dataset.tab === nextTab;
@@ -302,6 +334,7 @@
   }
 
   function handleCardAction(act, id) {
+    if (state.executing) return;
     const item = state.items.find((i) => i.workshopId === id);
     if (!item) return;
     if (act === 'toggle') {
@@ -370,6 +403,7 @@
   }, true);
 
   document.getElementById('douyinBtn').addEventListener('click', () => {
+    if (state.executing) return;
     rpc.openPath('douyin').catch((err) => showToast(err.message));
   });
 

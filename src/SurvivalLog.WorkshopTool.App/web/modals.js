@@ -14,12 +14,33 @@
 
   function createModalController({ rpc, onAfterMutation, onShowToast, onBusyChange }) {
     const scrim = document.getElementById('modalScrim');
+    const cardEl = document.getElementById('modalCard');
     const headEl = document.getElementById('modalHead');
     const bodyEl = document.getElementById('modalBody');
     const footEl = document.getElementById('modalFoot');
-    let isOpen = false, locked = false, seq = 0, activeMode = null;
+    const bgSections = ['.win-topbar', '.dir-strip', '.win-body', '.win-actions', '.sig-footer']
+      .map((sel) => document.querySelector(sel)).filter(Boolean);
+    let isOpen = false, locked = false, seq = 0, activeMode = null, returnFocusEl = null;
+
+    function setBackgroundInert(flag) {
+      bgSections.forEach((el) => {
+        el.inert = flag;
+        if (flag) el.setAttribute('aria-hidden', 'true');
+        else el.removeAttribute('aria-hidden');
+      });
+    }
+
+    function focusInsideModal() {
+      const target = scrim.querySelector('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      const el = target || cardEl;
+      if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
+    }
 
     function setModal(iconHtml, titleText, bodyHtml, footHtml, allowClose = true) {
+      if (!isOpen) {
+        returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setBackgroundInert(true);
+      }
       const xBtnHtml = allowClose && !locked
         ? `<button type="button" class="btn btn-icon btn-close" id="modalCloseX" aria-label="关闭弹窗">${ICONS.close}</button>` : '';
       headEl.innerHTML = `<span class="modal-head-icon">${iconHtml}</span><h2 id="modalTitle">${esc(titleText)}</h2>${xBtnHtml}`;
@@ -30,6 +51,7 @@
       isOpen = true;
       const xBtn = document.getElementById('modalCloseX');
       if (xBtn) xBtn.onclick = close;
+      focusInsideModal();
     }
 
     function close() {
@@ -38,6 +60,10 @@
       scrim.classList.remove('open');
       scrim.setAttribute('aria-hidden', 'true');
       headEl.innerHTML = ''; bodyEl.innerHTML = ''; footEl.innerHTML = '';
+      setBackgroundInert(false);
+      const prev = returnFocusEl;
+      returnFocusEl = null;
+      if (prev && prev.isConnected && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
     }
 
     function setBusy(nextBusy) {
@@ -106,6 +132,7 @@
     }
 
     function openInspectBase(baseState, bundledBaseVersion, baseMissingParts) {
+      if (locked) return;
       activeMode = 'inspect';
       const missing = Array.isArray(baseMissingParts) && baseMissingParts.length > 0
         ? `<div class="modal-risk-box modal-warn-box"><div class="risk-head">${ICONS.alert} 缺失组件</div><div class="risk-item-detail">${baseMissingParts.map((p) => `<code>${esc(p)}</code>`).join('、')}</div></div>` : '';
@@ -128,6 +155,7 @@
     }
 
     function openInspect(item) {
+      if (locked) return;
       activeMode = 'inspect';
       const rows = (Array.isArray(item.files) ? item.files : []).map((f) => {
         const tagCls = f.isConfig ? 'ft-skip-base' : 'ft-install';
@@ -179,6 +207,7 @@
     }
 
     function openSync({ includeBase, workshopIds, baseVersion }) {
+      if (locked) return;
       activeMode = 'sync';
       const mySeq = ++seq, decisions = {};
       showLoading(`<span style="color:var(--accent)">${ICONS.refresh}</span>`, '正在计算同步计划与冲突检查…', '正在扫描目标目录冲突与同批碰撞…');
@@ -281,6 +310,7 @@
     }
 
     function openUninstall(workshopIds) {
+      if (locked) return;
       activeMode = 'uninstall';
       const mySeq = ++seq, modifiedDecisions = {};
       showLoading(`<span style="color:var(--danger)">${ICONS.trash}</span>`, '正在检查台账与文件哈希…', '正在核对将要删除的文件…');
