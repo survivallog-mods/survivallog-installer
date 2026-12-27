@@ -1,0 +1,1746 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>生存日志 · 创意工坊 MOD 同步助手 — 交互原型</title>
+  <style>
+    :root {
+      --bg-canvas: #0b0d14;
+      --bg-window: #151822;
+      --bg-topbar: #1a1e2b;
+      --bg-card: #1c2130;
+      --bg-card-hover: #23293c;
+      --bg-card-sel: rgba(232, 163, 61, 0.09);
+      --bg-inset: #0f121a;
+      --border: #2a3142;
+      --border-strong: #3c455c;
+      --accent: #e8a33d;
+      --accent-hover: #f3b556;
+      --accent-soft: rgba(232, 163, 61, 0.14);
+      --accent-border: rgba(232, 163, 61, 0.44);
+      --on-accent: #141008;
+      --safe: #4ade80;
+      --safe-soft: rgba(74, 222, 128, 0.12);
+      --safe-border: rgba(74, 222, 128, 0.34);
+      --official: #60a5fa;
+      --official-soft: rgba(96, 165, 250, 0.14);
+      --official-border: rgba(96, 165, 250, 0.40);
+      --workshop: #c084fc;
+      --workshop-soft: rgba(192, 132, 252, 0.14);
+      --workshop-border: rgba(192, 132, 252, 0.40);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.13);
+      --warn-border: rgba(251, 191, 36, 0.38);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.13);
+      --danger-border: rgba(248, 113, 113, 0.42);
+      --text-primary: #eceae4;
+      --text-secondary: #b0b8ca;
+      --text-muted: #8e97ad;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --t-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+      --t-med: 220ms cubic-bezier(0.2, 0, 0, 1);
+      --font-sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font-family: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    /* ====== Prototype Simulator Ribbon (Not part of final exe) ====== */
+    .proto-bar {
+      max-width: 1180px;
+      margin: 14px auto 10px;
+      padding: 9px 14px;
+      background: rgba(192, 132, 252, 0.08);
+      border: 1px dashed var(--workshop-border);
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .proto-tag {
+      font-weight: 700;
+      color: var(--workshop);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 4px;
+    }
+    .proto-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 12px;
+      transition: var(--t-fast);
+    }
+    .proto-btn:hover { border-color: var(--workshop); color: var(--text-primary); }
+    .proto-btn.active {
+      background: var(--workshop-soft);
+      border-color: var(--workshop);
+      color: #e9d5ff;
+      font-weight: 600;
+    }
+    .proto-hint { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+
+    /* ====== Simulated Desktop Window Frame ====== */
+    .app-shell {
+      max-width: 1180px;
+      height: calc(100vh - 78px);
+      min-height: 700px;
+      margin: 0 auto 18px;
+      background: var(--bg-window);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Top Header */
+    .win-topbar {
+      background: var(--bg-topbar);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #252b3d, #141824);
+      border: 1px solid var(--workshop-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+    .brand-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .brand-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .base-pinned-card {
+      background: linear-gradient(90deg, rgba(232, 163, 61, 0.12), rgba(28, 33, 48, 0.96) 55%);
+      border: 1.5px solid var(--accent-border);
+      border-radius: var(--radius-md);
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: var(--t-fast);
+    }
+    .base-pinned-card.unchecked {
+      background: var(--bg-card);
+      border-color: var(--danger-border);
+    }
+    .base-check-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-inset);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--on-accent);
+      transition: var(--t-fast);
+    }
+    .base-check-btn.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .base-pinned-info { flex: 1; min-width: 0; }
+    .base-pinned-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+    .base-pinned-title { font-size: 14.5px; font-weight: 700; color: var(--text-primary); }
+    .base-pinned-desc { font-size: 12.5px; color: var(--text-secondary); }
+    .base-pinned-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .chip-ver {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+    .chip-ws {
+      background: var(--workshop-soft);
+      border: 1px solid var(--workshop-border);
+      color: #e9d5ff;
+    }
+    .brand-sub { font-size: 12px; color: var(--text-muted); }
+
+    .top-env {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .env-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .env-pill.ok { border-color: var(--safe-border); color: var(--safe); background: var(--safe-soft); }
+    .env-pill.warn { border-color: var(--warn-border); color: var(--warn); background: var(--warn-soft); }
+    .env-pill.danger { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 6px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      transition: var(--t-fast);
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-card-hover); border-color: #535f7d; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+      font-weight: 700;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-ws {
+      background: rgba(192, 132, 252, 0.16);
+      border-color: var(--workshop-border);
+      color: #f3e8ff;
+      font-weight: 600;
+    }
+    .btn-ws:hover:not(:disabled) { background: rgba(192, 132, 252, 0.25); border-color: var(--workshop); }
+    .btn-danger-ghost {
+      background: transparent;
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    .btn-danger-ghost:hover:not(:disabled) { background: var(--danger-soft); }
+    .btn-sm { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+    .btn-icon { width: 32px; padding: 0; }
+
+    /* Directory Strip */
+    .dir-strip {
+      background: #131620;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .dir-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .dir-path {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 5px;
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dir-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* Main Scroll Body */
+    .win-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .win-body::-webkit-scrollbar,
+    .modal-body::-webkit-scrollbar { width: 8px; }
+    .win-body::-webkit-scrollbar-thumb,
+    .modal-body::-webkit-scrollbar-thumb { background: #2d3549; border-radius: 999px; }
+
+    /* Banners */
+    .banner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 15px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      font-size: 13px;
+    }
+    .banner-danger { background: rgba(248, 113, 113, 0.09); border-color: var(--danger-border); }
+    .banner-warn { background: rgba(251, 191, 36, 0.09); border-color: var(--warn-border); }
+    .banner-info { background: rgba(96, 165, 250, 0.08); border-color: var(--official-border); }
+    .banner-body { flex: 1; min-width: 0; }
+    .banner-title { font-weight: 700; color: var(--text-primary); margin-bottom: 2px; }
+    .banner-desc { color: var(--text-secondary); font-size: 12.5px; }
+
+    /* Filter & Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      padding: 3px;
+      border-radius: var(--radius-md);
+    }
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: var(--t-fast);
+    }
+    .tab-btn:hover { color: var(--text-primary); }
+    .tab-btn.active {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    .tab-count {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.07);
+      color: var(--text-secondary);
+    }
+    .tab-btn.active .tab-count { background: var(--accent-soft); color: var(--accent); }
+    .tab-count.alert { background: var(--workshop-soft); color: #e9d5ff; }
+
+    .search-box {
+      margin-left: auto;
+      position: relative;
+      width: 240px;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px 0 32px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-inset);
+      color: var(--text-primary);
+      font-size: 13px;
+    }
+    .search-input:focus { border-color: var(--accent); outline: none; }
+
+    /* Workshop Card Grid */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 980px) { .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .card-grid { grid-template-columns: 1fr; } }
+
+    .ws-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color var(--t-fast), background var(--t-fast), transform var(--t-fast);
+      position: relative;
+    }
+    .ws-card:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+    .ws-card.selected { border-color: var(--accent); background: linear-gradient(180deg, rgba(232,163,61,0.08), var(--bg-card) 48%); }
+    .ws-card.official-muted { opacity: 0.84; }
+
+    /* Cover Area */
+    .card-cover {
+      height: 126px;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border);
+    }
+    .cover-art {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .cover-art svg.art-bg { width: 100%; height: 100%; display: block; }
+    .cover-offline-tag {
+      position: absolute;
+      bottom: 7px;
+      left: 8px;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(15, 18, 26, 0.82);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      backdrop-filter: blur(4px);
+    }
+    .cover-check {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1.5px solid rgba(255,255,255,0.45);
+      background: rgba(15, 18, 26, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: var(--t-fast);
+      backdrop-filter: blur(4px);
+    }
+    .cover-check:hover { border-color: var(--accent); }
+    .ws-card.selected .cover-check {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+    }
+    .status-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    }
+    .st-new { background: rgba(232, 163, 61, 0.92); color: #161108; }
+    .st-installed { background: rgba(22, 60, 38, 0.92); border: 1px solid var(--safe-border); color: var(--safe); }
+    .st-update { background: rgba(126, 58, 212, 0.94); border: 1px solid rgba(233,213,255,0.45); color: #faf5ff; }
+    .st-orphan { background: rgba(127, 29, 29, 0.92); border: 1px solid var(--danger-border); color: #fecaca; }
+    .st-official { background: rgba(23, 55, 102, 0.92); border: 1px solid var(--official-border); color: #bfdbfe; }
+    .st-unsupported { background: rgba(66, 48, 18, 0.92); border: 1px solid var(--warn-border); color: var(--warn); }
+
+    /* Card Content */
+    .card-body {
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1;
+    }
+    .card-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .meta-dot { opacity: 0.45; }
+    .card-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pill {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .pill-conflict { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+    .pill-safe-strip { background: var(--safe-soft); border-color: var(--safe-border); color: var(--safe); }
+    .pill-official { background: var(--official-soft); border-color: var(--official-border); color: var(--official); }
+    .pill-danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+
+    .card-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-foot {
+      padding: 9px 13px 11px;
+      border-top: 1px solid rgba(42, 49, 66, 0.7);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 18, 26, 0.35);
+    }
+    .card-foot .spacer { flex: 1; }
+
+    /* Empty State */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 24px;
+      gap: 14px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+    }
+    .empty-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      max-width: 720px;
+      width: 100%;
+      margin-top: 6px;
+      text-align: left;
+    }
+    .empty-step {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+    .empty-step-num { font-size: 11px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+    .empty-step-txt { font-size: 12.5px; color: var(--text-secondary); }
+
+    /* Bottom Batch Action Bar */
+    .win-actions {
+      background: var(--bg-topbar);
+      border-top: 1px solid var(--border);
+      padding: 11px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .batch-summary { font-size: 13px; color: var(--text-secondary); }
+    .batch-summary strong { color: var(--text-primary); }
+    .actions-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+    /* Signature Footer */
+    .sig-footer {
+      background: #10131c;
+      border-top: 1px solid var(--border);
+      padding: 6px 20px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .sig-link {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: var(--t-fast);
+    }
+    .sig-link:hover { color: var(--accent); }
+
+    /* Modal */
+    .modal-scrim {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 10, 16, 0.76);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 40;
+    }
+    .modal-scrim.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 680px;
+      max-height: 85%;
+      background: var(--bg-topbar);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .modal-head h2 { font-size: 15.5px; font-weight: 700; flex: 1; }
+    .modal-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .modal-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      background: rgba(15, 18, 26, 0.45);
+    }
+
+    .file-list {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .file-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .file-tag {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .ft-install { background: var(--safe-soft); color: var(--safe); }
+    .ft-skip-base { background: var(--official-soft); color: var(--official); }
+    .ft-conflict { background: var(--warn-soft); color: var(--warn); }
+    .ft-delete { background: var(--danger-soft); color: var(--danger); }
+
+    .conflict-box {
+      background: rgba(251, 191, 36, 0.07);
+      border: 1px solid var(--warn-border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .radio-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .choice-pill {
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .choice-pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .readme-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      white-space: pre-wrap;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .progress-bar-wrap {
+      height: 8px;
+      background: var(--bg-inset);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #f7c768);
+      width: 0%;
+      transition: width 220ms ease;
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      bottom: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: #232a3d;
+      border: 1px solid var(--accent-border);
+      color: var(--text-primary);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: var(--t-med);
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- 原型情景切换栏（仅原型演示用，正式程序无此栏） -->
+  <div class="proto-bar" role="region" aria-label="原型情景模拟切换">
+    <span class="proto-tag">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      项目 B 交互原型 · 情景模拟：
+    </span>
+    <button type="button" class="proto-btn active" data-scene="normal">正常（混合状态）</button>
+    <button type="button" class="proto-btn" data-scene="nobase">未装 BepInEx 基座</button>
+    <button type="button" class="proto-btn" data-scene="offline">断网降级模式</button>
+    <button type="button" class="proto-btn" data-scene="running">游戏运行中</button>
+    <button type="button" class="proto-btn" data-scene="empty">尚未订阅工坊</button>
+    <span class="proto-hint">所有按钮、勾选、冲突确认、安装/更新/卸载均可直接点击体验</span>
+  </div>
+
+  <!-- 模拟桌面单文件绿色工具窗口（逻辑 1140×760） -->
+  <main class="app-shell" aria-label="生存日志 创意工坊 MOD 同步助手">
+    <header class="win-topbar">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8a33d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <polyline points="7.5 4.21 12 6.81 16.5 4.21"/>
+          <line x1="12" y1="22.08" x2="12" y2="12"/>
+          <polyline points="12 12 16 14.5"/>
+          <circle cx="17.5" cy="15.5" r="2.5" stroke="#c084fc"/>
+        </svg>
+      </div>
+      <div class="brand-meta">
+        <div class="brand-title">
+          生存日志 · 创意工坊 MOD 同步助手
+          <span class="chip chip-ver">v1.0.0 绿色单文件</span>
+          <span class="chip chip-ws">AppID 4164790 · 内置基座</span>
+        </div>
+        <div class="brand-sub">内置 BepInEx 基座 · 自动扫描 Steam 创意工坊插件，一键安装、检测更新与无痕卸载</div>
+      </div>
+      <div class="top-env" id="topEnv"></div>
+    </header>
+
+    <div class="dir-strip" id="dirStrip"></div>
+
+    <section class="win-body" id="mainBody" aria-live="polite"></section>
+
+    <footer class="win-actions" id="actionBar"></footer>
+
+    <div class="sig-footer">
+      <button type="button" class="sig-link" id="douyinBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        MOD 免费分享 · 请支持正版 ｜ 作者 Night · 抖音号 166660371（点击打开主页）
+      </button>
+    </div>
+
+    <div class="modal-scrim" id="modalScrim" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-card">
+        <div class="modal-head" id="modalHead"></div>
+        <div class="modal-body" id="modalBody"></div>
+        <div class="modal-foot" id="modalFoot"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const ICONS = {
+        refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
+        folder: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+        search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+        check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+        download: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+        trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+        eye: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+        alert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        shield: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+        ext: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+        wifiOff: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>'
+      };
+
+      function coverSvg(accentA, accentB, titleShort, badgeText, offline) {
+        if (offline) {
+          return `<svg class="art-bg" viewBox="0 0 360 126" xmlns="http://www.w3.org/2000/svg">
+            <defs><linearGradient id="g_${titleShort.length}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1d2233"/><stop offset="100%" stop-color="#11141e"/></linearGradient></defs>
+            <rect width="360" height="126" fill="url(#g_${titleShort.length})"/>
+            <g opacity="0.16" stroke="#8e97ad" stroke-width="1"><line x1="0" y1="32" x2="360" y2="32"/><line x1="0" y1="64" x2="360" y2="64"/><line x1="0" y1="96" x2="360" y2="96"/><line x1="90" y1="0" x2="90" y2="126"/><line x1="180" y1="0" x2="180" y2="126"/><line x1="270" y1="0" x2="270" y2="126"/></g>
+            <text x="180" y="64" text-anchor="middle" fill="#6d768d" font-size="13" font-family="Segoe UI, Microsoft YaHei" font-weight="600">离线无封面缓存</text>
+            <text x="180" y="84" text-anchor="middle" fill="#4f586d" font-size="11" font-family="Consolas">${badgeText}</text>
+          </svg>`;
+        }
+        const gid = 'g_' + Math.abs(accentA.charCodeAt(1) * 31 + titleShort.charCodeAt(0));
+        return `<svg class="art-bg" viewBox="0 0 360 126" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${accentA}"/>
+              <stop offset="100%" stop-color="${accentB}"/>
+            </linearGradient>
+          </defs>
+          <rect width="360" height="126" fill="url(#${gid})"/>
+          <circle cx="305" cy="24" r="78" fill="rgba(255,255,255,0.06)"/>
+          <circle cx="48" cy="116" r="64" fill="rgba(0,0,0,0.22)"/>
+          <rect x="20" y="76" width="128" height="22" rx="5" fill="rgba(10,12,18,0.45)"/>
+          <text x="30" y="91" fill="rgba(255,255,255,0.85)" font-size="11" font-family="Consolas">${badgeText}</text>
+          <text x="20" y="64" fill="#ffffff" font-size="20" font-weight="700" font-family="Segoe UI, Microsoft YaHei">${titleShort}</text>
+        </svg>`;
+      }
+
+      function createInitialItems() {
+        return [
+          {
+            id: '3640182291',
+            title: '红警防线 RedAlertTowers — 磁暴线圈 / 光棱塔 / 核电站',
+            localFallbackTitle: 'SurvivalLog.RedAlertTowers_v1.3.9.zip',
+            author: 'Night',
+            updatedAt: '2026-12-27 11:20',
+            installedAt: '2026-12-25 18:40',
+            status: 'update', // new | update | installed | orphan | official | unsupported
+            kind: 'bepinex_zip',
+            structureLabel: '标准 ZIP（含 BepInEx/）',
+            sizeText: '10.6 MB',
+            hasCoverCache: true,
+            coverColors: ['#5c1e2a', '#1b1d33'],
+            coverShort: '红警防线 v1.3.9',
+            desc: '工坊作者已推送新版（本地已装旧版 v1.3.8），点击更新自动替换并保留个人 cfg 配置。',
+            readme: '【安装说明】\n解压压缩包内 BepInEx 文件夹到游戏根目录即可。\n更新时无需删除 BepInEx/config/*.cfg，已保存配置会自动保留。\n\nv1.3.9 更新日志：\n- 修复核电站发电功率在极寒夜间的显示偏移\n- 优化磁暴线圈连击电弧特效帧率',
+            files: [
+              { path: 'BepInEx/plugins/SurvivalLog.RedAlertTowers.dll', action: 'install' }
+            ],
+            conflicts: []
+          },
+          {
+            id: '3642091145',
+            title: '僵尸雷达与小地图高亮 ZombieRadar',
+            localFallbackTitle: 'ZombieRadar_v0.4.2.zip',
+            author: 'SurviveDev_K',
+            updatedAt: '2026-12-26 21:05',
+            installedAt: null,
+            status: 'new',
+            kind: 'bepinex_zip_with_base',
+            structureLabel: 'ZIP（含多余基座 · 已自动剥离）',
+            sizeText: '48.2 MB',
+            hasCoverCache: false,
+            coverColors: ['#1b443e', '#141e2e'],
+            coverShort: '僵尸雷达 Radar',
+            desc: '第三方作者把整套旧 BepInEx 一起打进了压缩包；同步助手会自动跳过基座文件，只提取核心插件 DLL。',
+            readme: '把压缩包解压到游戏根目录覆盖即可（作者打包了旧版 BepInEx，但本工具会自动保护你现有的新基座不被覆盖）。',
+            files: [
+              { path: 'BepInEx/plugins/ZombieRadar.dll', action: 'install' },
+              { path: 'BepInEx/plugins/ZombieRadar.assets', action: 'install' },
+              { path: 'winhttp.dll', action: 'skip_base', note: '保护现存基座' },
+              { path: 'BepInEx/core/BepInEx.Core.dll', action: 'skip_base', note: '保护现存基座' },
+              { path: 'BepInEx/config/BepInEx.cfg', action: 'skip_base', note: '保护全局配置' }
+            ],
+            conflicts: []
+          },
+          {
+            id: '3645510872',
+            title: '极简仓库一键排序 QuickSortLite',
+            localFallbackTitle: 'QuickSortLite.dll',
+            author: 'MomoModder',
+            updatedAt: '2026-12-26 09:12',
+            installedAt: null,
+            status: 'new',
+            kind: 'loose_dll',
+            structureLabel: '散装 DLL（自动落入 plugins/）',
+            sizeText: '184 KB',
+            hasCoverCache: false,
+            coverColors: ['#4a3519', '#1b1d2b'],
+            coverShort: '仓库极简排序',
+            desc: '工坊目录内直接放置了单个 .NET 插件 DLL（已校验为有效 BepInEx 插件），将自动归置到独立子目录或 plugins/。',
+            readme: '作者未附说明文件（工具已通过 PE 程序集头验证为合法 BepInEx 插件）。',
+            files: [
+              { path: 'BepInEx/plugins/QuickSortLite.dll', action: 'install' }
+            ],
+            conflicts: []
+          },
+          {
+            id: '3641190033',
+            title: '储藏柜直达 CabinetEverywhere（工坊同步版）',
+            localFallbackTitle: 'SurvivalLog.CabinetEverywhere_v2.5.5.zip',
+            author: 'Night',
+            updatedAt: '2026-12-26 17:30',
+            installedAt: null,
+            status: 'new',
+            kind: 'bepinex_zip',
+            structureLabel: '标准 ZIP（检测到同名文件冲突）',
+            sizeText: '412 KB',
+            hasCoverCache: true,
+            coverColors: ['#253b63', '#161b2c'],
+            coverShort: '储藏柜直达',
+            desc: '检测到游戏目录里已存在同名插件（疑似由一键安装包或手动安装），安装前将弹窗由你决定覆盖还是跳过。',
+            readme: '储物柜直接接入工作台、烹饪、无人机交易等界面。',
+            files: [
+              { path: 'BepInEx/plugins/SurvivalLog.CabinetEverywhere.dll', action: 'conflict', existingSource: '本机已有（非工坊台账安装，v2.5.5）' }
+            ],
+            conflicts: [
+              {
+                path: 'BepInEx/plugins/SurvivalLog.CabinetEverywhere.dll',
+                existingInfo: '游戏目录已有该文件（疑似一键安装包写入，v2.5.5）',
+                decision: 'overwrite' // overwrite | skip
+              }
+            ]
+          },
+          {
+            id: '3638904410',
+            title: '喜从天降 DailySurprise — 每日随机奇遇事件',
+            localFallbackTitle: 'SurvivalLog.DailySurprise_v1.1.2.zip',
+            author: 'Night',
+            updatedAt: '2026-12-21 16:40',
+            installedAt: '2026-12-24 20:15',
+            status: 'installed',
+            kind: 'bepinex_zip',
+            structureLabel: '标准 ZIP（已由本工具托管）',
+            sizeText: '8.7 MB',
+            hasCoverCache: true,
+            coverColors: ['#4d275c', '#1a1c2e'],
+            coverShort: '喜从天降',
+            desc: '已是工坊最新版本。随时可一键无痕卸载（仅删台账记录的插件文件，绝不删你的 cfg 配置与存档）。',
+            readme: '每个游戏日触发随机空投、流浪商人或特殊增益事件。',
+            files: [
+              { path: 'BepInEx/plugins/SurvivalLog.DailySurprise.dll', action: 'install' }
+            ],
+            conflicts: []
+          },
+          {
+            id: '3629011204',
+            title: '夜视仪视野增强 NightVisionPlus',
+            localFallbackTitle: 'NightVisionPlus_v1.0.zip',
+            author: 'DarkOwl',
+            updatedAt: '2026-12-10 14:00',
+            installedAt: '2026-12-12 22:00',
+            status: 'orphan',
+            kind: 'orphan',
+            structureLabel: 'Steam 已取消订阅 · 游戏内仍有残留',
+            sizeText: '310 KB',
+            hasCoverCache: true,
+            coverColors: ['#4a1d1d', '#1c1722'],
+            coverShort: '夜视仪增强',
+            desc: '你在 Steam 创意工坊已取消订阅此条目，但之前搬进游戏目录的插件仍在运行。可一键彻底清理残留。',
+            readme: '工坊本地目录已不存在，信息来自本工具安装台账缓存。',
+            files: [
+              { path: 'BepInEx/plugins/NightVisionPlus.dll', action: 'delete' }
+            ],
+            conflicts: []
+          },
+          {
+            id: '3644980211',
+            title: '幸运老虎机（官方格式 MOD）',
+            localFallbackTitle: 'mod.json (lucky_slots)',
+            author: 'Night',
+            updatedAt: '2026-12-25 14:10',
+            installedAt: null,
+            status: 'official',
+            kind: 'official',
+            structureLabel: '官方格式（含 mod.json）',
+            sizeText: '1.2 MB',
+            hasCoverCache: true,
+            coverColors: ['#1b3f6b', '#132036'],
+            coverShort: '幸运老虎机',
+            desc: '检测到标准 mod.json，属于游戏原生支持的官方工坊 Mod——订阅后游戏启动会自动加载，无需本工具重复搬运。',
+            readme: '官方格式 Mod，已由 Steam 创意工坊直接生效。',
+            files: [
+              { path: 'workshop/content/4164790/3644980211/mod.json', action: 'skip_base', note: '游戏原生直读' }
+            ],
+            conflicts: []
+          },
+          {
+            id: '3646001928',
+            title: '自定义音乐电台包 CustomRadioPack',
+            localFallbackTitle: 'CustomRadioPack_v2.rar',
+            author: 'DJ_Survivor',
+            updatedAt: '2026-12-27 08:15',
+            installedAt: null,
+            status: 'unsupported',
+            kind: 'unsupported',
+            structureLabel: 'RAR 压缩包 · 需手动查看',
+            sizeText: '64.5 MB',
+            hasCoverCache: false,
+            coverColors: ['#47381a', '#1d1c26'],
+            coverShort: '自定义电台包',
+            desc: '该作者上传的是 .rar 格式（或内部未识别到标准 BepInEx 结构），无法安全自动部署，可点右下角直达该条目目录手动处理。',
+            readme: '请使用 WinRAR / 7-Zip 手动解压并阅读作者工坊页说明。',
+            files: [
+              { path: 'CustomRadioPack_v2.rar', action: 'conflict', existingSource: '非 .zip 格式，需手动解压' }
+            ],
+            conflicts: []
+          }
+        ];
+      }
+
+      const state = {
+        scene: 'normal', // normal | nobase | offline | running | empty
+        tab: 'actionable', // actionable | all | installed | official | issues
+        search: '',
+        gameDir: 'E:\\SteamLibrary\\steamapps\\common\\Survival Log',
+        workshopDir: 'E:\\SteamLibrary\\steamapps\\workshop\\content\\4164790',
+        baseInstalled: true,
+        baseChecked: true,
+        items: createInitialItems(),
+        selectedIds: new Set(['3640182291', '3642091145'])
+      };
+
+      const BASE_ITEM = {
+        id: '__base__',
+        title: 'BepInEx 框架基座（v3.0.0 · 已内置于本工具）',
+        author: 'Night',
+        updatedAt: '内置离线包',
+        status: 'new',
+        kind: 'base',
+        sizeText: '45.1 MB',
+        readme: '【内置前置基座】\n本工具已内置完整 BepInEx 6 IL2CPP 框架基座（含 winhttp.dll、doorstop、dotnet 运行时、unity-libs 与 BepInEx.cfg）。\n当检测到游戏目录未安装或基座残缺时，会自动列在列表顶部并默认勾选，和工坊插件一键装齐；安装时会优先落地基座，再解压插件。',
+        files: [
+          { path: 'winhttp.dll + doorstop_config.ini + .doorstop_version', action: 'install' },
+          { path: 'dotnet/ + BepInEx/core/ + BepInEx/unity-libs/', action: 'install' },
+          { path: 'BepInEx/config/BepInEx.cfg（如已存在则保留）', action: 'install' },
+          { path: 'BepInEx/.sl_base_version (3.0.0)', action: 'install' }
+        ],
+        conflicts: []
+      };
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+      }
+
+      function isBaseReady() { return state.baseInstalled; }
+      function isGameRunning() { return state.scene === 'running'; }
+      function isOffline() { return state.scene === 'offline'; }
+      function isEmptyScene() { return state.scene === 'empty'; }
+
+      function visibleItems() {
+        if (isEmptyScene()) return [];
+        const q = state.search.trim().toLowerCase();
+        return state.items.filter(it => {
+          if (state.tab === 'actionable' && !['new', 'update'].includes(it.status)) return false;
+          if (state.tab === 'installed' && !['installed', 'update'].includes(it.status)) return false;
+          if (state.tab === 'official' && it.status !== 'official') return false;
+          if (state.tab === 'issues' && !['orphan', 'unsupported'].includes(it.status)) return false;
+          if (q) {
+            const hay = (it.title + ' ' + it.localFallbackTitle + ' ' + it.id + ' ' + it.author).toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function countBy(fn) {
+        if (isEmptyScene()) return 0;
+        return state.items.filter(fn).length;
+      }
+
+      function canSelectForSync(it) {
+        return ['new', 'update'].includes(it.status);
+      }
+
+      function renderTopEnv() {
+        const el = document.getElementById('topEnv');
+        const basePill = isBaseReady()
+          ? `<span class="env-pill ok">${ICONS.shield} BepInEx 基座 v3.0.0 正常</span>`
+          : `<span class="env-pill danger">${ICONS.alert} 未检测到 BepInEx 基座</span>`;
+        const netPill = isOffline()
+          ? `<span class="env-pill warn">${ICONS.wifiOff} 离线模式（读本地缓存）</span>`
+          : '';
+        const runPill = isGameRunning()
+          ? `<span class="env-pill danger">${ICONS.alert} 游戏运行中</span>`
+          : '';
+        el.innerHTML = `
+          ${runPill}
+          ${netPill}
+          ${basePill}
+          <button type="button" class="btn btn-sm" id="btnRescan">${ICONS.refresh} 重新扫描工坊</button>
+        `;
+        document.getElementById('btnRescan').onclick = () => {
+          showToast(isOffline() ? '已重新扫描本地工坊目录与 ACF 更新标记（离线）' : '已重新扫描 Steam 工坊目录并刷新封面元数据');
+        };
+      }
+
+      function renderDirStrip() {
+        const el = document.getElementById('dirStrip');
+        el.innerHTML = `
+          <div class="dir-item">
+            <span>游戏目录：</span>
+            <span class="dir-path" title="${state.gameDir}">${state.gameDir}</span>
+          </div>
+          <div class="dir-item">
+            <span>工坊目录：</span>
+            <span class="dir-path" title="${state.workshopDir}">${state.workshopDir}</span>
+          </div>
+          <div class="dir-actions">
+            <button type="button" class="btn btn-sm" id="btnChangeDir">${ICONS.folder} 切换游戏目录</button>
+            <button type="button" class="btn btn-sm" id="btnOpenPlugins">${ICONS.ext} 打开 plugins 目录</button>
+          </div>
+        `;
+        document.getElementById('btnChangeDir').onclick = () => showToast('原型演示：此处弹出文件夹选择器并自动联动推算同库工坊目录');
+        document.getElementById('btnOpenPlugins').onclick = () => showToast('原型演示：已在资源管理器打开 BepInEx\\plugins');
+      }
+
+      function renderBanners() {
+        const parts = [];
+        if (isGameRunning()) {
+          parts.push(`
+            <div class="banner banner-danger">
+              <span style="color:var(--danger)">${ICONS.alert}</span>
+              <div class="banner-body">
+                <div class="banner-title">检测到游戏正在运行（SurvivalLog.exe）</div>
+                <div class="banner-desc">游戏运行时插件 DLL 被占用无法覆盖或删除。请先完全退出游戏，再点击右上角「重新扫描工坊」。</div>
+              </div>
+              <button type="button" class="btn btn-sm" onclick="document.querySelector('[data-scene=normal]').click()">模拟已退出</button>
+            </div>
+          `);
+        }
+        if (!isBaseReady()) {
+          const checked = state.baseChecked;
+          parts.push(`
+            <div class="base-pinned-card ${checked ? '' : 'unchecked'}">
+              <button type="button" class="base-check-btn ${checked ? 'checked' : ''}" id="btnToggleBase" aria-label="勾选安装 BepInEx 框架基座" aria-pressed="${checked}">
+                ${checked ? ICONS.check : ''}
+              </button>
+              <div class="base-pinned-info">
+                <div class="base-pinned-head">
+                  <span class="base-pinned-title">BepInEx 框架基座 v3.0.0</span>
+                  <span class="pill" style="background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent);font-weight:700;">前置必装 · 已内置 · 默认勾选</span>
+                  <span class="pill">45.1 MB 离线自带</span>
+                </div>
+                <div class="base-pinned-desc">
+                  ${checked
+                    ? '当前游戏目录尚未安装 BepInEx 基座。已自动为你勾选，点底部一键安装时会先装好基座再同步下方工坊插件（也可点右侧单独安装）。'
+                    : '<span style="color:var(--danger);">你已取消勾选基座：若不安装基座，下方工坊 BepInEx 插件复制进目录后进游戏也不会生效（仍允许你继续，执行前会再次提醒）。</span>'}
+                </div>
+              </div>
+              <div class="base-pinned-actions">
+                <button type="button" class="btn btn-sm" id="btnInspectBase">${ICONS.eye} 查看文件</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnInstallBaseOnly" ${isGameRunning() ? 'disabled' : ''}>${ICONS.download} 仅装基座</button>
+              </div>
+            </div>
+          `);
+        }
+        if (isOffline()) {
+          parts.push(`
+            <div class="banner banner-warn">
+              <span style="color:var(--warn)">${ICONS.wifiOff}</span>
+              <div class="banner-body">
+                <div class="banner-title">无法连接 Steam 封面接口，已自动降级为纯本地模式</div>
+                <div class="banner-desc">之前缓存过的封面与标题继续正常显示；未缓存条目显示本地压缩包名与条目 ID。更新提醒仍通过本地 <code>appworkshop_4164790.acf</code> 准确检测，安装与卸载完全不受影响。</div>
+              </div>
+            </div>
+          `);
+        }
+        const orphanCnt = countBy(i => i.status === 'orphan');
+        if (!isEmptyScene() && orphanCnt > 0 && state.tab !== 'issues') {
+          parts.push(`
+            <div class="banner banner-info">
+              <span style="color:var(--official)">${ICONS.alert}</span>
+              <div class="banner-body">
+                <div class="banner-title">检测到 ${orphanCnt} 个你在 Steam 已取消订阅的插件仍有本地残留</div>
+                <div class="banner-desc">取消订阅后 Steam 只会删除下载缓存，不会删除已经搬进游戏目录的插件文件。可切换到「残留与异常」页一键清理。</div>
+              </div>
+              <button type="button" class="btn btn-sm" id="btnJumpIssues">去清理残留</button>
+            </div>
+          `);
+        }
+        return parts.join('');
+      }
+
+      function statusBadgeHtml(st) {
+        switch (st) {
+          case 'new': return `<span class="status-badge st-new">未安装</span>`;
+          case 'update': return `<span class="status-badge st-update">工坊有更新</span>`;
+          case 'installed': return `<span class="status-badge st-installed">${ICONS.check} 已安装</span>`;
+          case 'orphan': return `<span class="status-badge st-orphan">已取关 · 有残留</span>`;
+          case 'official': return `<span class="status-badge st-official">官方格式 · 免搬运</span>`;
+          case 'unsupported': return `<span class="status-badge st-unsupported">需手动处理</span>`;
+          default: return '';
+        }
+      }
+
+      function renderCard(it) {
+        const offlineNoCache = isOffline() && !it.hasCoverCache;
+        const displayTitle = offlineNoCache ? it.localFallbackTitle : it.title;
+        const sel = state.selectedIds.has(it.id) && canSelectForSync(it);
+        const disabledWrite = isGameRunning();
+
+        let pills = `<span class="pill">${it.structureLabel}</span>`;
+        if (it.conflicts.length > 0 && it.status !== 'installed') {
+          pills += `<span class="pill pill-conflict">含同名冲突 · 安装前确认</span>`;
+        }
+        if (it.kind === 'bepinex_zip_with_base') {
+          pills += `<span class="pill pill-safe-strip">基座保护已开启</span>`;
+        }
+        if (it.status === 'official') {
+          pills += `<span class="pill pill-official">Steam 原生加载</span>`;
+        }
+
+        let primaryBtn = '';
+        if (it.status === 'new') {
+          primaryBtn = `<button type="button" class="btn btn-primary btn-sm" data-act="install" data-id="${it.id}" ${disabledWrite ? 'disabled' : ''}>${ICONS.download} 安装</button>`;
+        } else if (it.status === 'update') {
+          primaryBtn = `<button type="button" class="btn btn-ws btn-sm" data-act="install" data-id="${it.id}" ${disabledWrite ? 'disabled' : ''}>${ICONS.refresh} 更新</button>
+                        <button type="button" class="btn btn-danger-ghost btn-sm" data-act="uninstall" data-id="${it.id}" ${isGameRunning() ? 'disabled' : ''}>${ICONS.trash}</button>`;
+        } else if (it.status === 'installed') {
+          primaryBtn = `<button type="button" class="btn btn-danger-ghost btn-sm" data-act="uninstall" data-id="${it.id}" ${isGameRunning() ? 'disabled' : ''}>${ICONS.trash} 卸载</button>`;
+        } else if (it.status === 'orphan') {
+          primaryBtn = `<button type="button" class="btn btn-danger-ghost btn-sm" data-act="uninstall" data-id="${it.id}" ${isGameRunning() ? 'disabled' : ''}>${ICONS.trash} 清理残留</button>`;
+        } else if (it.status === 'unsupported') {
+          primaryBtn = `<button type="button" class="btn btn-sm" data-act="openDir" data-id="${it.id}">${ICONS.folder} 打开工坊目录</button>`;
+        } else if (it.status === 'official') {
+          primaryBtn = `<button type="button" class="btn btn-sm" data-act="openSteam" data-id="${it.id}">${ICONS.ext} 工坊主页</button>`;
+        }
+
+        return `
+          <article class="ws-card ${sel ? 'selected' : ''} ${it.status === 'official' ? 'official-muted' : ''}" data-card-id="${it.id}">
+            <div class="card-cover">
+              <div class="cover-art">
+                ${coverSvg(it.coverColors[0], it.coverColors[1], it.coverShort, 'ID ' + it.id, offlineNoCache)}
+              </div>
+              ${canSelectForSync(it) ? `
+                <button type="button" class="cover-check" data-act="toggle" data-id="${it.id}" aria-label="勾选 ${displayTitle}" aria-pressed="${sel}">
+                  ${sel ? ICONS.check : ''}
+                </button>
+              ` : ''}
+              ${statusBadgeHtml(it.status)}
+              ${offlineNoCache ? `<span class="cover-offline-tag">离线 · 仅本地信息</span>` : ''}
+            </div>
+            <div class="card-body">
+              <div class="card-title-row">
+                <div class="card-title" title="${displayTitle}">${displayTitle}</div>
+              </div>
+              <div class="card-meta">
+                <span>${offlineNoCache ? '本地条目' : '作者 ' + it.author}</span>
+                <span class="meta-dot">•</span>
+                <span>ID ${it.id}</span>
+                <span class="meta-dot">•</span>
+                <span>${it.sizeText}</span>
+              </div>
+              <div class="card-pills">${pills}</div>
+              <div class="card-desc">${it.desc}</div>
+            </div>
+            <div class="card-foot">
+              <button type="button" class="btn btn-sm" data-act="inspect" data-id="${it.id}">${ICONS.eye} 文件与说明</button>
+              <div class="spacer"></div>
+              ${primaryBtn}
+            </div>
+          </article>
+        `;
+      }
+
+      function renderBody() {
+        const body = document.getElementById('mainBody');
+        const banners = renderBanners();
+
+        if (isEmptyScene()) {
+          body.innerHTML = `
+            ${banners}
+            <div class="empty-state">
+              <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#8e97ad" stroke-width="1.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+              <div>
+                <h2 style="font-size:17px;margin-bottom:4px;">暂未扫描到已订阅的创意工坊 MOD</h2>
+                <p style="color:var(--text-secondary);font-size:13px;">去 Steam《生存日志》创意工坊点击「订阅」并等待 Steam 下载完成，再回这里点一下「重新扫描工坊」即可。</p>
+              </div>
+              <div class="empty-steps">
+                <div class="empty-step"><div class="empty-step-num">第 1 步</div><div class="empty-step-txt">在 Steam 打开《生存日志》创意工坊，找到喜欢的 BepInEx 插件点「订阅」。</div></div>
+                <div class="empty-step"><div class="empty-step-num">第 2 步</div><div class="empty-step-txt">等 Steam 下载条走完（约几秒），切回本工具点「重新扫描工坊」。</div></div>
+                <div class="empty-step"><div class="empty-step-num">第 3 步</div><div class="empty-step-txt">勾选卡片点「一键安装」，本工具会自动解压归位并保护基座与个人配置。</div></div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:4px;">
+                <button type="button" class="btn btn-primary" id="btnOpenWorkshopUrl">${ICONS.ext} 打开 Steam 创意工坊</button>
+                <button type="button" class="btn" onclick="document.querySelector('[data-scene=normal]').click()">加载示例数据</button>
+              </div>
+            </div>
+          `;
+          document.getElementById('btnOpenWorkshopUrl').onclick = () => showToast('原型演示：将调用浏览器/Steam 打开 steam://url/SteamWorkshopPage/4164790');
+          return;
+        }
+
+        const cAct = countBy(i => ['new', 'update'].includes(i.status));
+        const cAll = countBy(() => true);
+        const cInst = countBy(i => ['installed', 'update'].includes(i.status));
+        const cOff = countBy(i => i.status === 'official');
+        const cIss = countBy(i => ['orphan', 'unsupported'].includes(i.status));
+        const list = visibleItems();
+
+        body.innerHTML = `
+          ${banners}
+          <div class="toolbar">
+            <div class="tabs" role="tablist">
+              <button type="button" class="tab-btn ${state.tab === 'actionable' ? 'active' : ''}" data-tab="actionable">待安装 / 有更新 <span class="tab-count ${cAct > 0 ? 'alert' : ''}">${cAct}</span></button>
+              <button type="button" class="tab-btn ${state.tab === 'all' ? 'active' : ''}" data-tab="all">全部订阅 <span class="tab-count">${cAll}</span></button>
+              <button type="button" class="tab-btn ${state.tab === 'installed' ? 'active' : ''}" data-tab="installed">已安装托管 <span class="tab-count">${cInst}</span></button>
+              <button type="button" class="tab-btn ${state.tab === 'official' ? 'active' : ''}" data-tab="official">官方格式 (免搬运) <span class="tab-count">${cOff}</span></button>
+              <button type="button" class="tab-btn ${state.tab === 'issues' ? 'active' : ''}" data-tab="issues">残留与异常 <span class="tab-count">${cIss}</span></button>
+            </div>
+            <div class="search-box">
+              ${ICONS.search}
+              <input type="text" class="search-input" id="searchInput" value="${state.search}" placeholder="搜索名称、作者或工坊 ID…" />
+            </div>
+          </div>
+          ${list.length > 0
+            ? `<div class="card-grid">${list.map(renderCard).join('')}</div>`
+            : `<div class="empty-state" style="padding:36px;"><p style="color:var(--text-secondary);">当前筛选下没有匹配的工坊条目。</p></div>`
+          }
+        `;
+
+        const btnToggleBase = document.getElementById('btnToggleBase');
+        if (btnToggleBase) btnToggleBase.onclick = () => { state.baseChecked = !state.baseChecked; render(); };
+        const btnInspectBase = document.getElementById('btnInspectBase');
+        if (btnInspectBase) btnInspectBase.onclick = () => openInspectModal(BASE_ITEM);
+        const btnInstallBaseOnly = document.getElementById('btnInstallBaseOnly');
+        if (btnInstallBaseOnly) btnInstallBaseOnly.onclick = () => openSyncConfirmModal([BASE_ITEM]);
+        const btnJump = document.getElementById('btnJumpIssues');
+        if (btnJump) btnJump.onclick = () => { state.tab = 'issues'; render(); };
+
+        body.querySelectorAll('[data-tab]').forEach(btn => {
+          btn.onclick = () => { state.tab = btn.dataset.tab; render(); };
+        });
+
+        const searchEl = document.getElementById('searchInput');
+        if (searchEl) {
+          searchEl.oninput = (e) => {
+            state.search = e.target.value;
+            const pos = e.target.selectionStart;
+            renderBody();
+            const again = document.getElementById('searchInput');
+            if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+          };
+        }
+
+        body.querySelectorAll('[data-act]').forEach(btn => {
+          btn.onclick = () => handleCardAction(btn.dataset.act, btn.dataset.id);
+        });
+      }
+
+      function renderActionBar() {
+        const bar = document.getElementById('actionBar');
+        const selectable = isEmptyScene() ? [] : state.items.filter(canSelectForSync);
+        const selectedMods = selectable.filter(i => state.selectedIds.has(i.id));
+        const includeBase = !isBaseReady() && state.baseChecked;
+        const batchTargets = includeBase ? [BASE_ITEM].concat(selectedMods) : selectedMods;
+        const hasConflicts = selectedMods.some(i => i.conflicts.length > 0);
+        const missingBaseWarn = !isBaseReady() && !state.baseChecked && selectedMods.length > 0;
+        const disabledWrite = isGameRunning() || batchTargets.length === 0;
+
+        const summaryText = isEmptyScene()
+          ? (includeBase ? '已自动勾选 <strong>BepInEx 框架基座</strong>，可先装基座再订阅工坊' : '等待扫描 Steam 创意工坊目录…')
+          : `已勾选 <strong>${batchTargets.length}</strong> 项` +
+            (includeBase ? '（含前置基座）' : '') +
+            (hasConflicts ? ' · <span style="color:var(--warn)">含同名冲突，执行前确认</span>' : '') +
+            (missingBaseWarn ? ' · <span style="color:var(--danger)">未勾基座，插件装完暂不生效</span>' : '');
+
+        bar.innerHTML = `
+          <div class="batch-summary">${summaryText}</div>
+          <div class="actions-right">
+            ${selectable.length > 0 ? `<button type="button" class="btn btn-sm" id="btnSelectAll">${selectedMods.length === selectable.length ? '取消全选插件' : '全选待装/待更 (' + selectable.length + ')'}</button>` : ''}
+            <button type="button" class="btn btn-primary" id="btnBatchRun" ${disabledWrite ? 'disabled' : ''}>
+              ${ICONS.download} 一键安装 / 更新已选（${batchTargets.length}）
+            </button>
+          </div>
+        `;
+
+        const btnAll = document.getElementById('btnSelectAll');
+        if (btnAll) {
+          btnAll.onclick = () => {
+            if (selectedMods.length === selectable.length) {
+              selectable.forEach(i => state.selectedIds.delete(i.id));
+            } else {
+              selectable.forEach(i => state.selectedIds.add(i.id));
+            }
+            render();
+          };
+        }
+        document.getElementById('btnBatchRun').onclick = () => openSyncConfirmModal(batchTargets);
+      }
+
+      function handleCardAction(act, id) {
+        const item = state.items.find(i => i.id === id);
+        if (!item) return;
+        if (act === 'toggle') {
+          if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+          else state.selectedIds.add(id);
+          render();
+        } else if (act === 'inspect') {
+          openInspectModal(item);
+        } else if (act === 'install') {
+          const list = (!isBaseReady() && state.baseChecked) ? [BASE_ITEM, item] : [item];
+          openSyncConfirmModal(list);
+        } else if (act === 'uninstall') {
+          openUninstallModal(item);
+        } else if (act === 'openDir') {
+          showToast('原型演示：已打开目录 workshop\\content\\4164790\\' + id);
+        } else if (act === 'openSteam') {
+          showToast('原型演示：已打开 Steam 工坊页 id=' + id);
+        }
+      }
+
+      function openModal(headHtml, bodyHtml, footHtml) {
+        document.getElementById('modalHead').innerHTML = headHtml;
+        document.getElementById('modalBody').innerHTML = bodyHtml;
+        document.getElementById('modalFoot').innerHTML = footHtml;
+        document.getElementById('modalScrim').classList.add('open');
+      }
+
+      function closeModal() {
+        document.getElementById('modalScrim').classList.remove('open');
+      }
+
+      function openBaseGuideModal() {
+        openModal(
+          `<span style="color:var(--accent)">${ICONS.shield}</span><h2 id="modalTitle">如何安装 BepInEx 框架基座</h2>`,
+          `
+            <p style="color:var(--text-secondary);">《生存日志》的 BepInEx 第三方插件需要框架基座才能加载。由于基座约 60 MB，为保持本工坊同步助手轻巧（约 2 MB）且不重复打包，请按以下任一方式准备基座：</p>
+            <div class="file-list" style="font-family:var(--font-sans);gap:8px;padding:12px;">
+              <div><strong>方式一（推荐）：</strong>运行《生存日志》MOD 一键安装包，只勾选「BepInEx 框架基座」安装即可（约 5 秒）。</div>
+              <div><strong>方式二：</strong>如果你手动装过 BepInEx 但本工具未识别，请点「切换游戏目录」核对是否选对了含 <code>SurvivalLog.exe</code> 的根目录。</div>
+            </div>
+          `,
+          `
+            <button type="button" class="btn" id="mClose">我知道了</button>
+            <button type="button" class="btn btn-primary" id="mSwitchNormal">模拟已装好基座并重扫</button>
+          `
+        );
+        document.getElementById('mClose').onclick = closeModal;
+        document.getElementById('mSwitchNormal').onclick = () => {
+          closeModal();
+          document.querySelector('[data-scene="normal"]').click();
+          showToast('已检测到 BepInEx 基座 v3.0.0，现在可以安装工坊插件');
+        };
+      }
+
+      function openInspectModal(it) {
+        const rows = it.files.map(f => {
+          let tag = `<span class="file-tag ft-install">写入游戏目录</span>`;
+          if (f.action === 'skip_base') tag = `<span class="file-tag ft-skip-base">${f.note || '自动跳过'}</span>`;
+          if (f.action === 'conflict') tag = `<span class="file-tag ft-conflict">${f.existingSource || '同名冲突'}</span>`;
+          if (f.action === 'delete') tag = `<span class="file-tag ft-delete">残留待删除</span>`;
+          return `<div class="file-row"><span>${f.path}</span>${tag}</div>`;
+        }).join('');
+
+        openModal(
+          `<span style="color:var(--workshop)">${ICONS.eye}</span><h2 id="modalTitle">${it.title}</h2>`,
+          `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);">
+              <span>工坊 ID：<code>${it.id}</code></span>
+              <span>工坊更新时间：${it.updatedAt}</span>
+              ${it.installedAt ? `<span>上次同步：${it.installedAt}</span>` : ''}
+            </div>
+            <div>
+              <div style="font-weight:600;margin-bottom:6px;">识别到的文件落点预览（基座与个人 cfg 均受保护）</div>
+              <div class="file-list">${rows}</div>
+            </div>
+            <div>
+              <div style="font-weight:600;margin-bottom:6px;">工坊包内说明（说明.txt / README）</div>
+              <div class="readme-box">${it.readme}</div>
+            </div>
+          `,
+          `
+            <button type="button" class="btn" id="mOpenDir">${ICONS.folder} 打开工坊原目录</button>
+            <button type="button" class="btn btn-primary" id="mClose">关闭</button>
+          `
+        );
+        document.getElementById('mOpenDir').onclick = () => showToast('原型演示：已打开 workshop\\content\\4164790\\' + it.id);
+        document.getElementById('mClose').onclick = closeModal;
+      }
+
+      function openSyncConfirmModal(targets) {
+        const conflictEntries = [];
+        targets.forEach(it => {
+          it.conflicts.forEach(c => conflictEntries.push({ item: it, conflict: c }));
+        });
+
+        function renderConfirmBody() {
+          const summaryRows = targets.map(it => {
+            const installCount = it.files.filter(f => f.action !== 'skip_base').length;
+            const skipBaseCount = it.files.filter(f => f.action === 'skip_base').length;
+            const extra = skipBaseCount > 0 ? `（已自动剥离 ${skipBaseCount} 个基座保护文件）` : '';
+            return `<div class="file-row"><span>${it.status === 'update' ? '[更新] ' : '[安装] '}${it.title}</span><span class="file-tag ft-install">${installCount} 个文件 ${extra}</span></div>`;
+          }).join('');
+
+          const conflictHtml = conflictEntries.length === 0 ? '' : `
+            <div class="conflict-box">
+              <div style="font-weight:700;color:var(--warn);display:flex;align-items:center;gap:6px;">
+                ${ICONS.alert} 检测到 ${conflictEntries.length} 处同名文件冲突 — 请亲自选择处理方式（绝不静默覆盖）
+              </div>
+              ${conflictEntries.map((entry, idx) => `
+                <div style="padding-top:6px;border-top:1px solid rgba(251,191,36,0.2);">
+                  <div style="font-family:var(--font-mono);font-size:12px;margin-bottom:3px;">${entry.conflict.path}</div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-bottom:7px;">${entry.conflict.existingInfo}</div>
+                  <div class="radio-row">
+                    <button type="button" class="choice-pill ${entry.conflict.decision === 'overwrite' ? 'active' : ''}" data-cidx="${idx}" data-dec="overwrite">覆盖替换为工坊版</button>
+                    <button type="button" class="choice-pill ${entry.conflict.decision === 'skip' ? 'active' : ''}" data-cidx="${idx}" data-dec="skip">跳过（保留本机原文件）</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `;
+
+          const missingBaseNotice = (!isBaseReady() && !targets.some(t => t.kind === 'base')) ? `
+            <div class="conflict-box" style="border-color:var(--danger-border);background:rgba(248,113,113,0.08);">
+              <div style="font-weight:700;color:var(--danger);display:flex;align-items:center;gap:6px;">
+                ${ICONS.alert} 风险提醒：当前未安装 BepInEx 框架基座且你取消了勾选
+              </div>
+              <div style="font-size:12.5px;color:var(--text-secondary);">继续安装仅会把插件 DLL 复制进目录，但游戏启动时不会加载它们。建议返回勾选顶部的「BepInEx 框架基座 v3.0.0」一并安装。</div>
+            </div>
+          ` : '';
+
+          openModal(
+            `<span style="color:var(--accent)">${ICONS.download}</span><h2 id="modalTitle">确认同步安装（共 ${targets.length} 项）</h2>`,
+            `
+              <p style="color:var(--text-secondary);">以下条目将按顺序写入游戏目录（如有前置基座则优先落地基座），并登记工坊插件至本地台账；你的个人 <code>.cfg</code> 配置不会被覆盖。</p>
+              <div class="file-list" style="font-family:var(--font-sans);">${summaryRows}</div>
+              ${missingBaseNotice}
+              ${conflictHtml}
+            `,
+            `
+              <button type="button" class="btn" id="mCancel">返回</button>
+              <button type="button" class="btn btn-primary" id="mExec">${ICONS.download} 确认开始同步</button>
+            `
+          );
+
+          document.querySelectorAll('[data-cidx]').forEach(b => {
+            b.onclick = () => {
+              conflictEntries[Number(b.dataset.cidx)].conflict.decision = b.dataset.dec;
+              renderConfirmBody();
+            };
+          });
+          document.getElementById('mCancel').onclick = closeModal;
+          document.getElementById('mExec').onclick = () => runSyncProgress(targets);
+        }
+
+        renderConfirmBody();
+      }
+
+      function runSyncProgress(targets) {
+        openModal(
+          `<span style="color:var(--accent)">${ICONS.refresh}</span><h2 id="modalTitle">正在同步工坊 MOD…</h2>`,
+          `
+            <div id="progText" style="color:var(--text-secondary);">正在校验压缩包结构与基座白名单…</div>
+            <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progFill"></div></div>
+            <div class="file-list" id="progLog" style="min-height:110px;max-height:180px;overflow-y:auto;"></div>
+          `,
+          `<button type="button" class="btn btn-primary" id="mDone" disabled>同步中…</button>`
+        );
+
+        let step = 0;
+        const logEl = document.getElementById('progLog');
+        const fillEl = document.getElementById('progFill');
+        const textEl = document.getElementById('progText');
+
+        const timer = setInterval(() => {
+          if (step < targets.length) {
+            const it = targets[step];
+            const skippedAll = it.conflicts.length > 0 && it.conflicts.every(c => c.decision === 'skip');
+            const line = document.createElement('div');
+            line.className = 'file-row';
+            if (it.kind === 'base') {
+              state.baseInstalled = true;
+              line.innerHTML = `<span>[完成] ${it.title}</span><span class="file-tag ft-install">基座已就绪 v3.0.0</span>`;
+            } else if (skippedAll) {
+              line.innerHTML = `<span>[跳过] ${it.title}</span><span class="file-tag ft-conflict">已按你的选择保留原文件</span>`;
+            } else {
+              it.status = 'installed';
+              it.installedAt = '刚刚';
+              it.conflicts = [];
+              state.selectedIds.delete(it.id);
+              line.innerHTML = `<span>[完成] ${it.title}</span><span class="file-tag ft-install">已写入并登记台账</span>`;
+            }
+            logEl.appendChild(line);
+            step++;
+            fillEl.style.width = Math.round((step / targets.length) * 100) + '%';
+            textEl.textContent = `已完成 ${step} / ${targets.length} 项…`;
+          } else {
+            clearInterval(timer);
+            textEl.textContent = '全部同步完成！重新启动游戏即可生效（如已安装 ModCenter，游戏内可直接开关调参）。';
+            const doneBtn = document.getElementById('mDone');
+            doneBtn.disabled = false;
+            doneBtn.textContent = '完成并返回列表';
+            doneBtn.onclick = () => { closeModal(); render(); showToast('工坊 MOD 同步完成'); };
+          }
+        }, 380);
+      }
+
+      function openUninstallModal(it) {
+        const rows = it.files.map(f => `<div class="file-row"><span>${f.path}</span><span class="file-tag ft-delete">将被删除</span></div>`).join('');
+        openModal(
+          `<span style="color:var(--danger)">${ICONS.trash}</span><h2 id="modalTitle">${it.status === 'orphan' ? '清理已取关插件残留' : '确认卸载此工坊插件'}</h2>`,
+          `
+            <p style="color:var(--text-secondary);">将只删除本工具台账中登记的以下插件文件，<strong>绝不会删除你的游戏存档、个人 .cfg 配置、BepInEx 基座或其他 Mod</strong>，也不会改动 Steam 创意工坊订阅状态。</p>
+            <div class="file-list">${rows}</div>
+          `,
+          `
+            <button type="button" class="btn" id="mCancel">取消</button>
+            <button type="button" class="btn btn-danger-ghost" id="mConfirmDel">${ICONS.trash} 确认移除</button>
+          `
+        );
+        document.getElementById('mCancel').onclick = closeModal;
+        document.getElementById('mConfirmDel').onclick = () => {
+          if (it.status === 'orphan') {
+            state.items = state.items.filter(x => x.id !== it.id);
+            showToast('已彻底清理残留文件：' + it.title);
+          } else {
+            it.status = 'new';
+            it.installedAt = null;
+            showToast('已从游戏目录卸载：' + it.title);
+          }
+          closeModal();
+          render();
+        };
+      }
+
+      function render() {
+        renderTopEnv();
+        renderDirStrip();
+        renderBody();
+        renderActionBar();
+      }
+
+      // Wire prototype scene buttons
+      document.querySelectorAll('.proto-btn').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('.proto-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.scene = btn.dataset.scene;
+          state.baseInstalled = state.scene !== 'nobase';
+          if (state.scene === 'nobase') {
+            state.baseChecked = true;
+          }
+          if (state.scene === 'normal' && state.items.every(i => i.status === 'installed' || i.status === 'official' || i.status === 'unsupported')) {
+            state.items = createInitialItems();
+            state.selectedIds = new Set(['3640182291', '3642091145']);
+          }
+          if (state.scene !== 'empty' && state.tab === 'actionable' && countBy(i => ['new','update'].includes(i.status)) === 0) {
+            state.tab = 'all';
+          }
+          render();
+        };
+      });
+
+      document.getElementById('douyinBtn').onclick = () => showToast('将打开作者主页：https://v.douyin.com/z99n5ZQfkyw/');
+      document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') closeModal(); };
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+      const initScene = location.hash ? location.hash.slice(1) : '';
+      if (['normal', 'nobase', 'offline', 'running', 'empty'].includes(initScene)) {
+        const b = document.querySelector(`[data-scene="${initScene}"]`);
+        if (b) b.click();
+      } else {
+        render();
+      }
+    })();
+  </script>
+</body>
+</html>
