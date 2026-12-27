@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
@@ -42,11 +41,24 @@ namespace SurvivalLog.Installer.App
         private readonly Action<string> _postJson;
         private readonly Func<string, string> _browseFolder;
 
+        private readonly object _lifecycleLock = new object();
         private IPayloadSource _payload;
         private CatalogDocument _catalog;
         private SteamDiscoveryResult _discovery;
         private LocalScanResult _currentScan;
-        private int _isExecuting;
+        private bool _isExecuting;
+        private bool _disposeRequested;
+
+        public bool IsExecuting
+        {
+            get
+            {
+                lock (_lifecycleLock)
+                {
+                    return _isExecuting;
+                }
+            }
+        }
 
         public WebBridge(
             string devPayloadDir,
@@ -120,11 +132,25 @@ namespace SurvivalLog.Installer.App
 
         private void HandleInit(JToken id)
         {
-            if (_payload == null)
+            var closing = false;
+            lock (_lifecycleLock)
             {
-                var exePath = Assembly.GetExecutingAssembly().Location;
-                _payload = PayloadSource.OpenAuto(exePath, _devPayloadDir);
-                _catalog = CatalogLoader.LoadFromJson(_payload.ReadCatalogJson());
+                if (_disposeRequested)
+                {
+                    closing = true;
+                }
+                else if (_payload == null)
+                {
+                    var exePath = Assembly.GetExecutingAssembly().Location;
+                    _payload = PayloadSource.OpenAuto(exePath, _devPayloadDir);
+                    _catalog = CatalogLoader.LoadFromJson(_payload.ReadCatalogJson());
+                }
+            }
+
+            if (closing)
+            {
+                SendError(id, "安装器正在关闭。");
+                return;
             }
 
             _discovery = SteamLocator.DiscoverGameAndLibraries();
@@ -178,13 +204,11 @@ namespace SurvivalLog.Installer.App
         private void HandleRunInstall(JToken id, JObject p)
         {
             EnsureInitialized();
-            if (!TryBeginExecution(id))
-            {
-                return;
-            }
-
+            var scanSnapshot = _currentScan;
+            var catalog = _catalog;
+            var libraries = _discovery.SteamLibraries;
             var input = ParsePlanInput(p);
-            var plan = InstallPlanner.Build(_catalog, _currentScan, input);
+            var plan = InstallPlanner.Build(catalog, scanSnapshot, input);
             var qaSubs = p["qaSubs"]?.ToObject<Dictionary<string, bool>>(Serializer);
             var qaSubModified = p.Value<bool?>("qaSubModified") ?? false;
             var options = new InstallExecutionOptions
@@ -192,29 +216,38 @@ namespace SurvivalLog.Installer.App
                 QuickActionSubs = qaSubs,
                 QuickActionSubModified = qaSubModified
             };
-            var catalog = _catalog;
-            var payload = _payload;
-            var scanSnapshot = _currentScan;
-            var libraries = _discovery.SteamLibraries;
 
-            Task.Run(() =>
+            if (!TryBeginExecution(id, out var payload))
             {
-                try
+                return;
+            }
+
+            try
+            {
+                Task.Run(() =>
                 {
-                    var summary = InstallEngine.Execute(catalog, payload, scanSnapshot, plan, options, SendProgress);
-                    var refreshed = LocalScanner.Scan(scanSnapshot.GameDir, catalog, libraries);
-                    _currentScan = refreshed;
-                    SendOk(id, new { summary, scan = refreshed });
-                }
-                catch (Exception ex)
-                {
-                    SendError(id, ex.Message);
-                }
-                finally
-                {
-                    Interlocked.Exchange(ref _isExecuting, 0);
-                }
-            });
+                    try
+                    {
+                        var summary = InstallEngine.Execute(catalog, payload, scanSnapshot, plan, options, SendProgress);
+                        var refreshed = LocalScanner.Scan(scanSnapshot.GameDir, catalog, libraries);
+                        _currentScan = refreshed;
+                        SendOk(id, new { summary, scan = refreshed });
+                    }
+                    catch (Exception ex)
+                    {
+                        SendError(id, ex.Message);
+                    }
+                    finally
+                    {
+                        EndExecution();
+                    }
+                });
+            }
+            catch
+            {
+                EndExecution();
+                throw;
+            }
         }
 
         private void HandlePreviewUninstall(JToken id, JObject p)
@@ -229,35 +262,43 @@ namespace SurvivalLog.Installer.App
         private void HandleRunUninstall(JToken id, JObject p)
         {
             EnsureInitialized();
-            if (!TryBeginExecution(id))
+            var scanSnapshot = _currentScan;
+            var catalog = _catalog;
+            var libraries = _discovery.SteamLibraries;
+            var itemIds = p["itemIds"]?.ToObject<List<string>>(Serializer) ?? new List<string>();
+            var purgeAll = p.Value<bool?>("purgeAll") ?? false;
+
+            if (!TryBeginExecution(id, out _))
             {
                 return;
             }
 
-            var itemIds = p["itemIds"]?.ToObject<List<string>>(Serializer) ?? new List<string>();
-            var purgeAll = p.Value<bool?>("purgeAll") ?? false;
-            var catalog = _catalog;
-            var scanSnapshot = _currentScan;
-            var libraries = _discovery.SteamLibraries;
-
-            Task.Run(() =>
+            try
             {
-                try
+                Task.Run(() =>
                 {
-                    var summary = UninstallEngine.UninstallItems(catalog, scanSnapshot, itemIds, purgeAll, SendProgress);
-                    var refreshed = LocalScanner.Scan(scanSnapshot.GameDir, catalog, libraries);
-                    _currentScan = refreshed;
-                    SendOk(id, new { summary, scan = refreshed });
-                }
-                catch (Exception ex)
-                {
-                    SendError(id, ex.Message);
-                }
-                finally
-                {
-                    Interlocked.Exchange(ref _isExecuting, 0);
-                }
-            });
+                    try
+                    {
+                        var summary = UninstallEngine.UninstallItems(catalog, scanSnapshot, itemIds, purgeAll, SendProgress);
+                        var refreshed = LocalScanner.Scan(scanSnapshot.GameDir, catalog, libraries);
+                        _currentScan = refreshed;
+                        SendOk(id, new { summary, scan = refreshed });
+                    }
+                    catch (Exception ex)
+                    {
+                        SendError(id, ex.Message);
+                    }
+                    finally
+                    {
+                        EndExecution();
+                    }
+                });
+            }
+            catch
+            {
+                EndExecution();
+                throw;
+            }
         }
 
         private void HandleOpenUrl(JToken id, JObject p)
@@ -311,15 +352,51 @@ namespace SurvivalLog.Installer.App
             }
         }
 
-        private bool TryBeginExecution(JToken id)
+        private bool TryBeginExecution(JToken id, out IPayloadSource payload)
         {
-            if (Interlocked.CompareExchange(ref _isExecuting, 1, 0) != 0)
+            string error = null;
+            lock (_lifecycleLock)
             {
-                SendError(id, "已有安装或卸载任务正在执行中。");
+                if (_disposeRequested || _payload == null)
+                {
+                    payload = null;
+                    error = "安装器正在关闭或尚未完成初始化。";
+                }
+                else if (_isExecuting)
+                {
+                    payload = null;
+                    error = "已有安装或卸载任务正在执行中。";
+                }
+                else
+                {
+                    _isExecuting = true;
+                    payload = _payload;
+                }
+            }
+
+            if (error != null)
+            {
+                SendError(id, error);
                 return false;
             }
 
             return true;
+        }
+
+        private void EndExecution()
+        {
+            IPayloadSource toDispose = null;
+            lock (_lifecycleLock)
+            {
+                _isExecuting = false;
+                if (_disposeRequested)
+                {
+                    toDispose = _payload;
+                    _payload = null;
+                }
+            }
+
+            toDispose?.Dispose();
         }
 
         private void SendProgress(ProgressEvent evt)
@@ -342,8 +419,18 @@ namespace SurvivalLog.Installer.App
 
         public void Dispose()
         {
-            _payload?.Dispose();
-            _payload = null;
+            IPayloadSource toDispose = null;
+            lock (_lifecycleLock)
+            {
+                _disposeRequested = true;
+                if (!_isExecuting)
+                {
+                    toDispose = _payload;
+                    _payload = null;
+                }
+            }
+
+            toDispose?.Dispose();
         }
     }
 }

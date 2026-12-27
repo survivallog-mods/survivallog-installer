@@ -181,13 +181,22 @@ namespace SurvivalLog.Installer.App
                 return;
             }
 
-            if (InvokeRequired)
+            try
             {
-                BeginInvoke(new Action<string>(PostJsonToWeb), json);
-                return;
-            }
+                if (InvokeRequired)
+                {
+                    BeginInvoke(new Action<string>(PostJsonToWeb), json);
+                    return;
+                }
 
-            _webView.CoreWebView2?.PostWebMessageAsJson(json);
+                _webView.CoreWebView2?.PostWebMessageAsJson(json);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
 
         private string BrowseForFolder(string initialDir)
@@ -217,6 +226,23 @@ namespace SurvivalLog.Installer.App
             }
 
             return map;
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_bridge.IsExecuting)
+            {
+                MessageBox.Show(
+                    this,
+                    "正在写入或卸载文件，请等待当前操作完成后再关闭窗口。",
+                    "生存日志 MOD 一键安装器",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                e.Cancel = true;
+                return;
+            }
+
+            base.OnFormClosing(e);
         }
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)

@@ -153,6 +153,25 @@ namespace SurvivalLog.Installer.App
                 File.WriteAllBytes(tmpPath, bytes);
                 try
                 {
+                    if (File.Exists(targetPath))
+                    {
+                        try
+                        {
+                            File.SetAttributes(targetPath, FileAttributes.Normal);
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                        }
+
+                        File.Replace(tmpPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    }
+                    else
+                    {
+                        File.Move(tmpPath, targetPath);
+                    }
+                }
+                catch (FileNotFoundException) when (!File.Exists(targetPath))
+                {
                     File.Move(tmpPath, targetPath);
                 }
                 catch (IOException) when (HasExpectedLength(targetPath, bytes.Length))
@@ -177,7 +196,14 @@ namespace SurvivalLog.Installer.App
 
         private static bool HasExpectedLength(string path, int expectedLength)
         {
-            return File.Exists(path) && new FileInfo(path).Length == expectedLength;
+            try
+            {
+                return File.Exists(path) && new FileInfo(path).Length == expectedLength;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
     }
 }
