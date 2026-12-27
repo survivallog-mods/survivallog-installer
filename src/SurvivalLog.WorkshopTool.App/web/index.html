@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>生存日志 · 创意工坊 MOD 同步助手</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #151822;
+      color: #eceae4;
+      font-family: "Microsoft YaHei UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .box { text-align: center; opacity: 0.9; }
+    img { width: 64px; height: 64px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <img src="app-icon.png" alt="" />
+    <div>生存日志 · 创意工坊 MOD 同步助手</div>
+  </div>
+  <script>
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage({ id: 1, method: "uiReady", params: {} });
+    }
+  </script>
+</body>
+</html>

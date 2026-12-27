@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
+    <RootNamespace>SurvivalLog.WorkshopTool.App</RootNamespace>
+    <AssemblyName>SurvivalLog.WorkshopTool.App</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" GeneratePathProperty="true" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SurvivalLog.Installer.Core\SurvivalLog.Installer.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="web\**\*">
+      <LogicalName>web/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="assets\app.ico">
+      <LogicalName>assets/app.ico</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="EmbedDependencies" AfterTargets="ResolveAssemblyReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <_EmbedManagedRaw Include="@(ReferenceCopyLocalPaths)"
+                        Condition="'%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'SurvivalLog.Installer.Core.dll'
+                                Or '%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'Newtonsoft.Json.dll'
+                                Or '%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'Microsoft.Web.WebView2.Core.dll'
+                                Or '%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'Microsoft.Web.WebView2.WinForms.dll'" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_EmbedManagedRaw)">
+      <Output TaskParameter="Filtered" ItemName="_EmbedManaged" />
+    </RemoveDuplicates>
+    <PropertyGroup>
+      <_WebView2LoaderPath>$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll</_WebView2LoaderPath>
+    </PropertyGroup>
+    <Error Condition="'@(_EmbedManaged->Count())' != '4'"
+           Text="Expected 4 managed DLLs to embed, found @(_EmbedManaged->Count()): @(_EmbedManaged)" />
+    <Error Condition="!Exists('$(_WebView2LoaderPath)')"
+           Text="WebView2Loader.dll not found at '$(_WebView2LoaderPath)'." />
+    <ItemGroup>
+      <EmbeddedResource Include="@(_EmbedManaged)">
+        <LogicalName>Embed.Managed.%(_EmbedManaged.Filename)%(_EmbedManaged.Extension)</LogicalName>
+      </EmbeddedResource>
+      <EmbeddedResource Include="$(_WebView2LoaderPath)">
+        <LogicalName>Embed.Native.WebView2Loader.dll</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+
+</Project>
