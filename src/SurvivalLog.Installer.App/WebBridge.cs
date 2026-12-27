@@ -40,6 +40,7 @@ namespace SurvivalLog.Installer.App
         private readonly bool _isDevMode;
         private readonly Action<string> _postJson;
         private readonly Func<string, string> _browseFolder;
+        private readonly Action _onUiReady;
 
         private readonly object _lifecycleLock = new object();
         private IPayloadSource _payload;
@@ -64,12 +65,14 @@ namespace SurvivalLog.Installer.App
             string devPayloadDir,
             bool isDevMode,
             Action<string> postJson,
-            Func<string, string> browseFolder)
+            Func<string, string> browseFolder,
+            Action onUiReady = null)
         {
             _devPayloadDir = devPayloadDir;
             _isDevMode = isDevMode;
             _postJson = postJson ?? throw new ArgumentNullException(nameof(postJson));
             _browseFolder = browseFolder ?? throw new ArgumentNullException(nameof(browseFolder));
+            _onUiReady = onUiReady;
         }
 
         public void HandleMessage(string rawJson)
@@ -123,6 +126,10 @@ namespace SurvivalLog.Installer.App
                     break;
                 case "openUrl":
                     HandleOpenUrl(id, p);
+                    break;
+                case "uiReady":
+                    _onUiReady?.Invoke();
+                    SendOk(id, new { ready = true });
                     break;
                 default:
                     SendError(id, $"未知的 RPC 方法：{method}");

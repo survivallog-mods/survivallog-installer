@@ -5,3 +5,10 @@ dist/
 cache/
 *.user
 *.log
+*.tmp
+*.bak
+*.exe
+*.dll
+*.pdb
+*.zip
+*.7z

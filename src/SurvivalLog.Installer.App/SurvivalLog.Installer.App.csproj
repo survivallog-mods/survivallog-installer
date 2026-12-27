@@ -7,6 +7,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <RootNamespace>SurvivalLog.Installer.App</RootNamespace>
     <AssemblyName>SurvivalLog.Installer.App</AssemblyName>
   </PropertyGroup>
@@ -30,6 +31,9 @@
   <ItemGroup>
     <EmbeddedResource Include="web\**\*">
       <LogicalName>web/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="assets\app.ico">
+      <LogicalName>assets/app.ico</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 

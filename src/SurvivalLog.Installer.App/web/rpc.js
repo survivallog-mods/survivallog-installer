@@ -81,6 +81,7 @@
       itemIds: itemIds || [],
       purgeAll: Boolean(purgeAll)
     }),
-    openUrl: (url) => call('openUrl', { url: url || '' })
+    openUrl: (url) => call('openUrl', { url: url || '' }),
+    uiReady: () => call('uiReady', {})
   };
 })();

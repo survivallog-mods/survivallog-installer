@@ -134,6 +134,9 @@
       state.initError = err.message || '初始化失败。';
     }
     render();
+    setTimeout(() => {
+      rpc.uiReady().catch(() => {});
+    }, 0);
   }
 
   async function rescanDirectory(rawDir) {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -13,6 +13,12 @@ namespace SurvivalLog.Installer.App
     {
         private const string VirtualOrigin = "https://app.local/";
         private const string StartUrl = "https://app.local/index.html";
+        private const int LogicalDefaultWidth = 1140;
+        private const int LogicalDefaultHeight = 780;
+        private const int LogicalMinWidth = 900;
+        private const int LogicalMinHeight = 620;
+        private const int DwmwaUseImmersiveDarkMode = 20;
+        private const int DwmwaUseImmersiveDarkModeLegacy = 19;
         private static readonly Color BgColor = Color.FromArgb(0x15, 0x18, 0x22);
 
         private static readonly Dictionary<string, string> ContentTypes =
@@ -30,9 +36,13 @@ namespace SurvivalLog.Installer.App
 
         private readonly Dictionary<string, string> _webResources;
         private readonly WebView2 _webView;
+        private readonly StartupOverlay _loadingOverlay;
+        private readonly Timer _revealFallbackTimer;
         private readonly WebBridge _bridge;
         private readonly bool _isDevMode;
+        private readonly Icon _appIcon;
         private CoreWebView2Environment _environment;
+        private bool _uiRevealed;
 
         public MainForm(string devPayloadDir, bool isDevMode)
         {
@@ -40,22 +50,137 @@ namespace SurvivalLog.Installer.App
             _webResources = IndexWebResources();
 
             Text = "生存日志 MOD 一键安装器";
-            Size = new Size(980, 700);
-            MinimumSize = new Size(840, 580);
-            StartPosition = FormStartPosition.CenterScreen;
+            StartPosition = FormStartPosition.Manual;
             BackColor = BgColor;
+
+            _appIcon = LoadEmbeddedIcon();
+            if (_appIcon != null)
+            {
+                Icon = _appIcon;
+            }
+
+            ApplyDpiWindowBounds();
 
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = BgColor
+                DefaultBackgroundColor = BgColor,
+                Visible = false
             };
             Controls.Add(_webView);
 
-            _bridge = new WebBridge(devPayloadDir, isDevMode, PostJsonToWeb, BrowseForFolder);
+            _loadingOverlay = new StartupOverlay();
+            Controls.Add(_loadingOverlay);
+            _loadingOverlay.BringToFront();
+
+            _revealFallbackTimer = new Timer { Interval = 3500 };
+            _revealFallbackTimer.Tick += (_, __) => RevealWebView();
+
+            _bridge = new WebBridge(devPayloadDir, isDevMode, PostJsonToWeb, BrowseForFolder, RevealWebView);
 
             Load += OnFormLoad;
             FormClosed += OnFormClosed;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyDarkTitleBar();
+            ApplyDpiWindowBounds();
+        }
+
+        private void ApplyDpiWindowBounds()
+        {
+            var screen = Screen.FromPoint(Cursor.Position);
+            var wa = screen.WorkingArea;
+            var scale = GetWindowDpiScale(screen);
+
+            var maxW = (int)Math.Round(wa.Width * 0.92);
+            var maxH = (int)Math.Round(wa.Height * 0.92);
+
+            var minW = Math.Min((int)Math.Round(LogicalMinWidth * scale), maxW);
+            var minH = Math.Min((int)Math.Round(LogicalMinHeight * scale), maxH);
+            var targetW = Math.Max(minW, Math.Min((int)Math.Round(LogicalDefaultWidth * scale), maxW));
+            var targetH = Math.Max(minH, Math.Min((int)Math.Round(LogicalDefaultHeight * scale), maxH));
+
+            MinimumSize = new Size(minW, minH);
+            Size = new Size(targetW, targetH);
+            Location = new Point(
+                wa.Left + Math.Max(0, (wa.Width - targetW) / 2),
+                wa.Top + Math.Max(0, (wa.Height - targetH) / 2));
+        }
+
+        private float GetWindowDpiScale(Screen screen)
+        {
+            try
+            {
+                if (IsHandleCreated)
+                {
+                    var dpi = GetDpiForWindow(Handle);
+                    if (dpi >= 96)
+                    {
+                        return dpi / 96f;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                var hMon = MonitorFromPoint(new POINT { X = screen.Bounds.Left + 10, Y = screen.Bounds.Top + 10 }, 2);
+                if (hMon != IntPtr.Zero && GetDpiForMonitor(hMon, 0, out var dpiX, out _) == 0 && dpiX >= 96)
+                {
+                    return dpiX / 96f;
+                }
+            }
+            catch
+            {
+            }
+
+            return Math.Max(1.0f, DeviceDpi / 96f);
+        }
+
+        private void ApplyDarkTitleBar()
+        {
+            try
+            {
+                var dark = 1;
+                if (DwmSetWindowAttribute(Handle, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(Handle, DwmwaUseImmersiveDarkModeLegacy, ref dark, sizeof(int));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void RevealWebView()
+        {
+            if (IsDisposed || _uiRevealed)
+            {
+                return;
+            }
+
+            if (InvokeRequired)
+            {
+                try
+                {
+                    BeginInvoke(new Action(RevealWebView));
+                }
+                catch
+                {
+                }
+                return;
+            }
+
+            _uiRevealed = true;
+            _revealFallbackTimer.Stop();
+            _webView.Visible = true;
+            _webView.BringToFront();
+            _loadingOverlay.StopAndHide();
         }
 
         private async void OnFormLoad(object sender, EventArgs e)
@@ -68,6 +193,7 @@ namespace SurvivalLog.Installer.App
                     "webview2");
                 Directory.CreateDirectory(userDataFolder);
 
+                _loadingOverlay.SetStatus("正在初始化 WebView2 内核…");
                 _environment = await CoreWebView2Environment.CreateAsync(browserExecutableFolder: null, userDataFolder);
                 if (IsDisposed || _webView == null || _webView.IsDisposed)
                 {
@@ -80,6 +206,8 @@ namespace SurvivalLog.Installer.App
                     return;
                 }
 
+                _loadingOverlay.SetStatus("正在扫描游戏目录与本地 MOD…");
+
                 var core = _webView.CoreWebView2;
                 core.Settings.AreDefaultContextMenusEnabled = false;
                 core.Settings.AreDevToolsEnabled = _isDevMode;
@@ -91,6 +219,13 @@ namespace SurvivalLog.Installer.App
                 core.WebResourceRequested += OnWebResourceRequested;
                 core.WebMessageReceived += OnWebMessageReceived;
                 core.NavigationStarting += OnNavigationStarting;
+                core.NavigationCompleted += (_, __) =>
+                {
+                    if (!IsDisposed && !_uiRevealed)
+                    {
+                        _revealFallbackTimer.Start();
+                    }
+                };
                 core.NewWindowRequested += OnNewWindowRequested;
 
                 core.Navigate(StartUrl);
@@ -102,6 +237,7 @@ namespace SurvivalLog.Installer.App
                     return;
                 }
 
+                _loadingOverlay.StopAndHide();
                 MessageBox.Show(
                     this,
                     "初始化界面组件失败：" + ex.Message,
@@ -248,6 +384,21 @@ namespace SurvivalLog.Installer.App
             }
         }
 
+        private static Icon LoadEmbeddedIcon()
+        {
+            try
+            {
+                using (var stream = typeof(MainForm).Assembly.GetManifestResourceStream("assets/app.ico"))
+                {
+                    return stream != null ? new Icon(stream) : null;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static Dictionary<string, string> IndexWebResources()
         {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -283,7 +434,30 @@ namespace SurvivalLog.Installer.App
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            _revealFallbackTimer.Stop();
+            _revealFallbackTimer.Dispose();
+            _loadingOverlay.Dispose();
             _bridge.Dispose();
+            _appIcon?.Dispose();
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
     }
 }
