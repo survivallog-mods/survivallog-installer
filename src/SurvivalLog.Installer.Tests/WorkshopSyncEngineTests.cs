@@ -451,6 +451,160 @@ namespace SurvivalLog.Installer.Tests
         }
 
         [Fact]
+        public void ExecuteSync_MultiFileItemWithSecondFileModifiedAfterPreview_LeavesFirstFileAndLedgerUntouched()
+        {
+            var firstPath = WriteGameFile("BepInEx/plugins/First.dll", PeStubV1);
+            var firstDisabledPath = WriteGameFile("BepInEx/plugins/First.dll.disabled", PeStubV1);
+            var secondPath = WriteGameFile("BepInEx/plugins/Second.dll", PeStubV1);
+            var originalSha1 = WorkshopLedger.ComputeFileSha256(firstPath);
+            var originalSha2 = WorkshopLedger.ComputeFileSha256(secondPath);
+
+            var ledger = new WorkshopLedgerDocument();
+            ledger.Entries["420001"] = new WorkshopLedgerEntry
+            {
+                WorkshopId = "420001",
+                Title = "MultiPrepassMod",
+                InstalledAtUtc = DateTime.UtcNow.AddDays(-1),
+                Files =
+                {
+                    new WorkshopLedgerFile { RelPath = "BepInEx/plugins/First.dll", Sha256 = originalSha1 },
+                    new WorkshopLedgerFile { RelPath = "BepInEx/plugins/Second.dll", Sha256 = originalSha2 }
+                }
+            };
+            WorkshopLedger.Save(_gameDir, ledger);
+
+            CreateBepInExDirectoryWorkshopItem("420001", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/First.dll"] = PeStubV2,
+                ["BepInEx/plugins/Second.dll"] = PeStubV2
+            });
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            var plan = WorkshopScanner.PreviewSync(scan, includeBase: false, new[] { "420001" });
+            Assert.Empty(plan.Items.Single().Conflicts);
+
+            // Modify file #2 after preview; pre-pass must fail before file #1 is written or disabled copy deleted.
+            File.WriteAllBytes(secondPath, PeStubTampered);
+            var summary = WorkshopSyncEngine.ExecuteSync(
+                null, scan, plan, new WorkshopSyncOptions { SkipProcessCheckForTest = true });
+
+            Assert.False(summary.Success);
+            Assert.Equal(PeStubV1, File.ReadAllBytes(firstPath));
+            Assert.True(File.Exists(firstDisabledPath));
+            Assert.Equal(PeStubTampered, File.ReadAllBytes(secondPath));
+            var afterLedger = WorkshopLedger.Load(_gameDir);
+            Assert.Equal(originalSha1, afterLedger.Entries["420001"].Files.Single(f => f.RelPath == "BepInEx/plugins/First.dll").Sha256);
+            Assert.Equal(originalSha2, afterLedger.Entries["420001"].Files.Single(f => f.RelPath == "BepInEx/plugins/Second.dll").Sha256);
+        }
+
+        [Fact]
+        public void ExecuteSync_FailedWrite_PreservesExistingDisabledCopy()
+        {
+            var disabledPath = WriteGameFile("BepInEx/plugins/BrokenWrite.dll.disabled", PeStubV1);
+            var itemDir = CreateBepInExDirectoryWorkshopItem("430001", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/BrokenWrite.dll"] = PeStubV2
+            });
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            var plan = WorkshopScanner.PreviewSync(scan, includeBase: false, new[] { "430001" });
+
+            // Delete source file before ExecuteSync so source opening fails.
+            File.Delete(Path.Combine(itemDir, "BepInEx", "plugins", "BrokenWrite.dll"));
+            var summary = WorkshopSyncEngine.ExecuteSync(
+                null,
+                scan,
+                plan,
+                new WorkshopSyncOptions
+                {
+                    SkipProcessCheckForTest = true,
+                    ItemDecisions = new Dictionary<string, WorkshopItemDecision>
+                    {
+                        ["430001"] = WorkshopItemDecision.Overwrite
+                    }
+                });
+
+            Assert.False(summary.Success);
+            Assert.True(File.Exists(disabledPath));
+            Assert.Equal(PeStubV1, File.ReadAllBytes(disabledPath));
+            Assert.False(File.Exists(FullGamePath("BepInEx/plugins/BrokenWrite.dll")));
+        }
+
+        [Fact]
+        public void ExecuteSync_CfgPathWithIsConfigFalse_PreservesExistingCfgAndMarksLedgerAsConfig()
+        {
+            var cfgPath = WriteGameFile("BepInEx/plugins/Sidecar.cfg", Utf8NoBom.GetBytes("UserValue = keep\n"));
+            var itemDir = CreateBepInExDirectoryWorkshopItem("440001", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/CfgMod.dll"] = PeStubV1,
+                ["BepInEx/plugins/Sidecar.cfg"] = Utf8NoBom.GetBytes("UserValue = default\n")
+            });
+            Assert.NotNull(itemDir);
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            var plan = WorkshopScanner.PreviewSync(scan, includeBase: false, new[] { "440001" });
+            var cfgPlanned = plan.Items.Single().Files.Single(f => f.TargetRelPath.EndsWith("Sidecar.cfg", StringComparison.OrdinalIgnoreCase));
+            cfgPlanned.IsConfig = false; // Simulate a caller/plan failing to mark a .cfg path as IsConfig.
+
+            var summary = WorkshopSyncEngine.ExecuteSync(
+                null,
+                scan,
+                plan,
+                new WorkshopSyncOptions
+                {
+                    SkipProcessCheckForTest = true,
+                    ItemDecisions = new Dictionary<string, WorkshopItemDecision>
+                    {
+                        ["440001"] = WorkshopItemDecision.Overwrite
+                    }
+                });
+
+            Assert.True(summary.Success, summary.ErrorMessage);
+            Assert.Equal("UserValue = keep\n", File.ReadAllText(cfgPath, Encoding.UTF8));
+            var ledgerCfg = WorkshopLedger.Load(_gameDir).Entries["440001"].Files
+                .Single(f => f.RelPath == "BepInEx/plugins/Sidecar.cfg");
+            Assert.True(ledgerCfg.IsConfig);
+            Assert.True(string.IsNullOrEmpty(ledgerCfg.Sha256));
+        }
+
+        [Fact]
+        public void ExecuteSync_BasePlusWorkshopPlugin_NeverEmitsHundredPercentOrInstallCompleteMidSync()
+        {
+            PrepareBasePayload();
+            CreateBepInExZipWorkshopItem("450001", "ProgressMod.zip", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/ProgressMod.dll"] = PeStubV1
+            });
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            var plan = WorkshopScanner.PreviewSync(scan, includeBase: true, new[] { "450001" });
+            var events = new List<ProgressEvent>();
+
+            using (var payload = PayloadSource.OpenAuto(null, _payloadDir))
+            {
+                var summary = WorkshopSyncEngine.ExecuteSync(
+                    payload,
+                    scan,
+                    plan,
+                    new WorkshopSyncOptions { SkipProcessCheckForTest = true },
+                    events.Add);
+
+                Assert.True(summary.Success, summary.ErrorMessage);
+                Assert.True(summary.BaseInstalled);
+            }
+
+            Assert.NotEmpty(events);
+            Assert.DoesNotContain(events, e => e.Stage == "安装完成");
+            Assert.DoesNotContain(events.Take(events.Count - 1), e => e.Percent >= 100);
+            Assert.Equal(100, events.Last().Percent);
+            Assert.Equal("同步完成", events.Last().Stage);
+
+            var baseEvents = events.Where(e => e.Stage == "部署基座").ToList();
+            Assert.NotEmpty(baseEvents);
+            Assert.All(baseEvents, e => Assert.InRange(e.Percent, 0, 48));
+        }
+
+        [Fact]
         public void ExecuteUninstall_ExternallyModifiedFile_RespectsKeepFileDetachLedgerAndDeleteDecisions()
         {
             var keepPath = WriteGameFile("BepInEx/plugins/TamperedKeep.dll", PeStubV1);
