@@ -161,7 +161,7 @@
       render();
     });
     on('btnStartInstall', 'click', () => {
-      if (!state.plan || state.busy) return;
+      if (state.planLoading || state.planError || !state.plan || state.busy) return;
       const risks = state.plan.blockingRisks || [];
       if (risks.length > 0) {
         ctx.openRiskModal(`发现 ${risks.length} 项风险提示，请确认后再安装`, risks, '我已了解风险，开始安装', ctx.executeInstall);
@@ -174,11 +174,11 @@
       state.progressError = '';
       if (state.progressMode === 'uninstall') {
         state.screen = 'uninstall';
+        render();
       } else {
         state.screen = 'confirm';
         ctx.refreshPlan();
       }
-      render();
     });
 
     on('btnDoneHome', 'click', () => { state.screen = 'home'; render(); });

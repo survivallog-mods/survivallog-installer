@@ -23,6 +23,7 @@
     conflictDecisions: {},
     unselectedDecisions: {},
     plan: null,
+    planLoading: false,
     planError: '',
     planRequestSeq: 0,
     uninstSelected: new Set(),
@@ -65,7 +66,9 @@
     state.conflictDecisions = {};
     state.unselectedDecisions = {};
     state.plan = null;
+    state.planLoading = false;
     state.planError = '';
+    state.planRequestSeq++;
     state.uninstSelected.clear();
     syncQaSubsFromScan();
   }
@@ -95,14 +98,19 @@
 
   async function refreshPlan() {
     const seq = ++state.planRequestSeq;
+    state.planLoading = true;
     state.planError = '';
+    if (state.screen === 'confirm') render();
     try {
       const res = await rpc.buildPlan(buildPlanPayload());
       if (seq !== state.planRequestSeq) return;
       state.plan = res.plan;
+      state.planLoading = false;
       if (state.screen === 'confirm') render();
     } catch (err) {
       if (seq !== state.planRequestSeq) return;
+      state.plan = null;
+      state.planLoading = false;
       state.planError = err.message || '计算安装计划失败。';
       if (state.screen === 'confirm') render();
     }

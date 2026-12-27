@@ -414,8 +414,14 @@
     }
     if (state.screen === 'confirm') {
       const p = state.plan;
-      if (!p) {
-        return `<div class="action-meta">正在计算计划…</div><div class="action-btns"><button type="button" class="btn" id="btnConfirmPrev">${ICONS.arrowL} 返回</button></div>`;
+      if (state.planError || state.planLoading || !p) {
+        const meta = state.planError ? '安装计划计算失败，请重试或返回修改。' : '正在更新安装计划…';
+        return `
+          <div class="action-meta">${meta}</div>
+          <div class="action-btns">
+            <button type="button" class="btn" id="btnConfirmPrev">${ICONS.arrowL} 返回修改勾选</button>
+            <button type="button" class="btn btn-primary" id="btnStartInstall" disabled>开始安装 ${ICONS.arrowR}</button>
+          </div>`;
       }
       const conflicts = p.conflicts || [];
       const actionCount = (p.freshInstalls || []).length +
