@@ -1,0 +1,653 @@
+{
+  "suiteVersion": "3.0.0",
+  "baseVersion": "3.0.0",
+  "gameAppId": "4164790",
+  "douyinUrl": "https://v.douyin.com/z99n5ZQfkyw/",
+  "retiredSuiteFiles": [
+    "BepInEx/plugins/SurvivalLog.BackpackExpand.dll",
+    "BepInEx/plugins/SurvivalLog.BackpackExpand.dll.disabled",
+    "BepInEx/plugins/SurvivalLog.CabinetExpand.dll",
+    "BepInEx/plugins/SurvivalLog.CabinetExpand.dll.disabled",
+    "BepInEx/plugins/SurvivalLog.CabinetSize.dll",
+    "BepInEx/plugins/SurvivalLog.CabinetSize.dll.disabled",
+    "BepInEx/plugins/SurvivalLog.FridgeExpand.dll",
+    "BepInEx/plugins/SurvivalLog.FridgeExpand.dll.disabled",
+    "BepInEx/plugins/SurvivalLog.CabinetBurden.dll",
+    "BepInEx/plugins/SurvivalLog.CabinetBurden.dll.disabled",
+    "BepInEx/plugins/SurvivalLog.CabinetTagFilter.dll",
+    "BepInEx/plugins/SurvivalLog.CabinetTagFilter.dll.disabled",
+    "BepInEx/plugins/SurvivalLog.RoleUnlock.dll",
+    "BepInEx/plugins/SurvivalLog.RoleUnlock.dll.disabled",
+    "BepInEx/patchers/MCCleaner.dll",
+    "BepInEx/ModCenter/selfupdate.flag",
+    "BepInEx/ModCenter/uninstalled.flag",
+    "BepInEx/config/quickaction.boot.ini",
+    "MOD说明/背包扩容.md",
+    "MOD说明/柜子扩容.md",
+    "MOD说明/柜子容量.md",
+    "MOD说明/冰箱扩容.md",
+    "MOD说明/柜子负重解放.md",
+    "MOD说明/柜子标签筛选.md",
+    "MOD说明/角色专属解锁.md"
+  ],
+  "categories": [
+    {
+      "id": "core",
+      "title": "1. 核心前置",
+      "shortTitle": "核心前置",
+      "description": "BepInEx 插件运行所需前置（默认勾选，允许取消；不装基座时仅官方格式 MOD 生效）。"
+    },
+    {
+      "id": "qol",
+      "title": "2. 省心减负",
+      "shortTitle": "省心减负",
+      "description": "高推荐：减少重复操作、改善收纳与信息提示，基本不破坏原版难度与平衡，默认勾选。"
+    },
+    {
+      "id": "balance",
+      "title": "3. 提速与改规则",
+      "shortTitle": "提速改规则",
+      "description": "按需自选：明显加快节奏、后台排队或放宽官方限制，请按个人口味挑选；留意标红风险提示。"
+    },
+    {
+      "id": "content",
+      "title": "4. 玩法与扩展",
+      "shortTitle": "玩法扩展",
+      "description": "新增建筑、随机事件、选人卡与新玩法。右上角带「官方格式 · 免基座」角标的 MOD 装进游戏自带 Mods 目录。"
+    }
+  ],
+  "presets": [
+    {
+      "id": "recommended",
+      "title": "省心推荐",
+      "description": "只装核心前置 + 省心减负优化，基本不改变原版难度与数值平衡，闭眼装直接开玩。"
+    },
+    {
+      "id": "full",
+      "title": "全套爽玩",
+      "description": "装齐前置、省心减负、提速增强、红警防线、喜从天降与全部 4 个官方格式扩展（自动排除开局资金与高风险物品一格）。"
+    }
+  ],
+  "items": [
+    {
+      "id": "base",
+      "category": "core",
+      "format": "base",
+      "name": "BepInEx 框架基座",
+      "version": "3.0.0",
+      "sizeKB": 45180,
+      "payloadPath": "base/SurvivalLog.Base.zip",
+      "badges": [
+        { "text": "前置必装", "tone": "accent" },
+        { "text": "已内置离线 unity-libs", "tone": "safe" }
+      ],
+      "desc": "所有 BepInEx 插件的运行底座，已内置离线基础库与磁盘日志配置，首次启动无需联网，不修改任何游戏原文件。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "ModCenter",
+      "category": "core",
+      "format": "bepinex",
+      "name": "MOD 管理中心",
+      "version": "2.6.1",
+      "sizeKB": 227,
+      "payloadPath": "bepinex/SurvivalLog.ModCenter.zip",
+      "dllName": "SurvivalLog.ModCenter.dll",
+      "extraDeployFiles": ["BepInEx/patchers/MCShell.dll"],
+      "readmeDestName": "MOD管理中心.md",
+      "badges": [
+        { "text": "强烈推荐", "tone": "accent" }
+      ],
+      "desc": "在主菜单和局内 ESC 新增「MOD 管理」面板：随时可视化开关/调参、检测冲突、在游戏内在线更新套件，替代手改 cfg。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": [
+        "BepInEx/patchers/MCCleaner.dll",
+        "BepInEx/ModCenter/selfupdate.flag",
+        "BepInEx/ModCenter/uninstalled.flag"
+      ]
+    },
+    {
+      "id": "CabinetEverywhere",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "更好的储物柜",
+      "version": "2.5.5",
+      "sizeKB": 400,
+      "payloadPath": "bepinex/SurvivalLog.CabinetEverywhere.zip",
+      "dllName": "SurvivalLog.CabinetEverywhere.dll",
+      "readmeDestName": "储藏柜直达.md",
+      "badges": [
+        { "text": "口碑必装", "tone": "safe" }
+      ],
+      "desc": "制作/交易/烹饪直接读取柜内材料；按界面场景自动筛选柜子页签；支持逐包调节高度与负重上限。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": [
+        "BepInEx/plugins/SurvivalLog.BackpackExpand.dll",
+        "BepInEx/plugins/SurvivalLog.BackpackExpand.dll.disabled",
+        "BepInEx/plugins/SurvivalLog.CabinetExpand.dll",
+        "BepInEx/plugins/SurvivalLog.CabinetExpand.dll.disabled",
+        "BepInEx/plugins/SurvivalLog.CabinetSize.dll",
+        "BepInEx/plugins/SurvivalLog.CabinetSize.dll.disabled",
+        "BepInEx/plugins/SurvivalLog.FridgeExpand.dll",
+        "BepInEx/plugins/SurvivalLog.FridgeExpand.dll.disabled",
+        "BepInEx/plugins/SurvivalLog.CabinetBurden.dll",
+        "BepInEx/plugins/SurvivalLog.CabinetBurden.dll.disabled",
+        "BepInEx/plugins/SurvivalLog.CabinetTagFilter.dll",
+        "BepInEx/plugins/SurvivalLog.CabinetTagFilter.dll.disabled",
+        "BepInEx/config/com.local.survivallog.backpackexpand.cfg",
+        "BepInEx/config/com.local.survivallog.cabinetsize.cfg",
+        "BepInEx/config/com.local.survivallog.cabinetburden.cfg",
+        "BepInEx/config/com.local.survivallog.cabinettagfilter.cfg",
+        "MOD说明/背包扩容.md",
+        "MOD说明/柜子扩容.md",
+        "MOD说明/柜子容量.md",
+        "MOD说明/冰箱扩容.md",
+        "MOD说明/柜子负重解放.md",
+        "MOD说明/柜子标签筛选.md"
+      ]
+    },
+    {
+      "id": "CodexHint",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "图鉴解锁方案",
+      "version": "1.1.0",
+      "sizeKB": 68,
+      "payloadPath": "bepinex/SurvivalLog.CodexHint.zip",
+      "dllName": "SurvivalLog.CodexHint.dll",
+      "readmeDestName": "图鉴解锁方案.md",
+      "badges": [
+        { "text": "只读无害", "tone": "safe" }
+      ],
+      "desc": "点开未解锁图鉴条目直接显示具体获取途径（哪家商店、哪张地图、种植或陷阱），不改存档、游戏更新自动跟随。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "SaveMgr",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "存档管理",
+      "version": "1.0.3",
+      "sizeKB": 31,
+      "payloadPath": "bepinex/SurvivalLog.SaveMgr.zip",
+      "dllName": "SurvivalLog.SaveMgr.dll",
+      "readmeDestName": "存档管理.md",
+      "badges": [
+        { "text": "防丢档", "tone": "safe" }
+      ],
+      "desc": "每日结算自动备份存档 + 局内 ESC 随时存档/读档，与官方存档同列管理，崩溃强退不丢进度。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "PreDisasterSpeed",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "灾前加速",
+      "version": "1.7.1",
+      "sizeKB": 21,
+      "payloadPath": "bepinex/SurvivalLog.PreDisasterSpeed.zip",
+      "dllName": "SurvivalLog.PreDisasterSpeed.dll",
+      "readmeDestName": "灾前加速.md",
+      "badges": [
+        { "text": "体验优化", "tone": "safe" }
+      ],
+      "desc": "把官方灾后五档倍速条搬到灾前准备阶段，支持按钮与快捷键（~ 1 2 3 4）变速，走原版换档通道。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "TrapPickup",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "陷阱一键拾取",
+      "version": "1.0.2",
+      "sizeKB": 19,
+      "payloadPath": "bepinex/SurvivalLog.TrapPickup.zip",
+      "dllName": "SurvivalLog.TrapPickup.dll",
+      "readmeDestName": "陷阱一键拾取.md",
+      "badges": [
+        { "text": "一键减负", "tone": "safe" }
+      ],
+      "desc": "「家中陷阱」栏加一个按钮，点一下角色自动走遍各楼层收取已有猎物的陷阱。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "PreDisasterLoot",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "灾前一键拾取",
+      "version": "1.0.0",
+      "sizeKB": 36,
+      "payloadPath": "bepinex/SurvivalLog.PreDisasterLoot.zip",
+      "dllName": "SurvivalLog.PreDisasterLoot.dll",
+      "readmeDestName": "灾前一键拾取.md",
+      "badges": [
+        { "text": "一键减负", "tone": "safe" }
+      ],
+      "desc": "灾前逛商店时一键收取地上和容器里的免费物品，放不下自动进购物车，再放不下掉在脚下。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "ExploreLoot",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "野外一键拾取",
+      "version": "0.1.0",
+      "sizeKB": 42,
+      "payloadPath": "bepinex/SurvivalLog.ExploreLoot.zip",
+      "dllName": "SurvivalLog.ExploreLoot.dll",
+      "readmeDestName": "野外一键拾取.md",
+      "badges": [
+        { "text": "一键减负", "tone": "safe" }
+      ],
+      "desc": "灾后外出探索时一键收走所有已加载楼层的物资，放不下进载具，并顺带拆除可拆家具。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "FurnitureRepack",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "家具重新打包",
+      "version": "1.0.1",
+      "sizeKB": 26,
+      "payloadPath": "bepinex/SurvivalLog.FurnitureRepack.zip",
+      "dllName": "SurvivalLog.FurnitureRepack.dll",
+      "readmeDestName": "家具重新打包.md",
+      "badges": [
+        { "text": "装修省心", "tone": "safe" }
+      ],
+      "desc": "已摆放的家具和玄关待安装木箱可随时「重新打包」回未拆封包裹放进背包，方便重新布局。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "DailyRoutine",
+      "category": "qol",
+      "format": "bepinex",
+      "name": "一键日常",
+      "version": "0.1.0",
+      "sizeKB": 57,
+      "payloadPath": "bepinex/SurvivalLog.DailyRoutine.zip",
+      "dllName": "SurvivalLog.DailyRoutine.dll",
+      "readmeDestName": "一键日常.md",
+      "badges": [
+        { "text": "一键减负", "tone": "safe" }
+      ],
+      "desc": "局内一键按序自动完成 17 项日常家务，支持拖拽排序与缺料跳过，精力不足或手动操作立刻停止。",
+      "riskLevel": "none",
+      "presets": ["recommended", "full"],
+      "defaultChecked": true,
+      "legacyCleanup": []
+    },
+    {
+      "id": "CraftQueue",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "制作队列",
+      "version": "1.0.1",
+      "sizeKB": 43,
+      "payloadPath": "bepinex/SurvivalLog.CraftQueue.zip",
+      "dllName": "SurvivalLog.CraftQueue.dll",
+      "readmeDestName": "制作队列.md",
+      "badges": [
+        { "text": "后台省时", "tone": "warn" }
+      ],
+      "desc": "工作台制作支持排队并在后台串行加工，关掉界面照常制作，成品自动入抽屉（满则掉地上）。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "CookQueue",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "烹饪队列",
+      "version": "0.1.1",
+      "sizeKB": 52,
+      "payloadPath": "bepinex/SurvivalLog.CookQueue.zip",
+      "dllName": "SurvivalLog.CookQueue.dll",
+      "readmeDestName": "烹饪队列.md",
+      "badges": [
+        { "text": "后台省时", "tone": "warn" }
+      ],
+      "desc": "烹饪任务排队后台执行，关界面继续做饭，成品自动归置到标签柜、冰箱或背包。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "QuickAction",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "动作加速",
+      "version": "1.9.0",
+      "sizeKB": 27,
+      "payloadPath": "bepinex/SurvivalLog.QuickAction.zip",
+      "dllName": "SurvivalLog.QuickAction.dll",
+      "readmeDestName": "动作提速.md",
+      "badges": [
+        { "text": "影响平衡", "tone": "warn" },
+        { "text": "可细选 5 子项", "tone": "accent" }
+      ],
+      "desc": "按游戏官方 5 大动作分类统一提速至 0.5 秒（周期结算类动作自动保护），安装时直接写入你的子项勾选。",
+      "riskLevel": "none",
+      "subOptions": [
+        { "id": "qa_item", "cfgKey": "物品使用Ms", "label": "物品使用", "detail": "吃/喝/药品 → 0.5秒", "defaultEnabled": true, "enabledMs": 500 },
+        { "id": "qa_misc", "cfgKey": "杂项交互Ms", "label": "杂项交互", "detail": "搜查/撬锁/翻找/拾取 → 0.5秒", "defaultEnabled": true, "enabledMs": 500 },
+        { "id": "qa_maint", "cfgKey": "房屋维护Ms", "label": "房屋维护", "detail": "装拆陷阱/安装家具 → 0.5秒", "defaultEnabled": true, "enabledMs": 500 },
+        { "id": "qa_furn", "cfgKey": "家具功能Ms", "label": "家具功能", "detail": "拆包裹/种植/烹饪/升级 → 0.5秒", "defaultEnabled": true, "enabledMs": 500 },
+        { "id": "qa_fun", "cfgKey": "娱乐锻炼Ms", "label": "娱乐锻炼", "detail": "看书/运动/洗澡/吹风 → 0.5秒", "defaultEnabled": true, "enabledMs": 500 }
+      ],
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": [
+        "BepInEx/config/quickaction.boot.ini"
+      ]
+    },
+    {
+      "id": "FridgeChill",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "保鲜增强",
+      "version": "1.7.2",
+      "sizeKB": 22,
+      "payloadPath": "bepinex/SurvivalLog.FridgeChill.zip",
+      "dllName": "SurvivalLog.FridgeChill.dll",
+      "readmeDestName": "冰箱保鲜.md",
+      "badges": [
+        { "text": "影响平衡", "tone": "warn" }
+      ],
+      "desc": "冰箱及保鲜容器的食材保鲜时长从 5 倍提升至 10 倍，天赋保鲜上限可在管理中心自定义。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "RobotSpeed",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "机器人提速",
+      "version": "1.7.1",
+      "sizeKB": 23,
+      "payloadPath": "bepinex/SurvivalLog.RobotSpeed.zip",
+      "dllName": "SurvivalLog.RobotSpeed.dll",
+      "readmeDestName": "机器人提速.md",
+      "badges": [
+        { "text": "影响平衡", "tone": "warn" }
+      ],
+      "desc": "修理/整理/种植机器人动作对齐手动速度，移速、充电、续航与货舱全面翻倍，耗电减半。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "DyeSpeed",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "染料桶加速",
+      "version": "1.0.0",
+      "sizeKB": 14,
+      "payloadPath": "bepinex/SurvivalLog.DyeSpeed.zip",
+      "dllName": "SurvivalLog.DyeSpeed.dll",
+      "readmeDestName": "染料桶加速.md",
+      "badges": [
+        { "text": "影响平衡", "tone": "warn" }
+      ],
+      "desc": "缩短染料桶每桶染色耗时，可在管理中心调节为原时长的 1%–100%。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "PlanPick",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "自选生存规划",
+      "version": "1.8.0",
+      "sizeKB": 42,
+      "payloadPath": "bepinex/SurvivalLog.PlanPick.zip",
+      "dllName": "SurvivalLog.PlanPick.dll",
+      "readmeDestName": "自选规划.md",
+      "badges": [
+        { "text": "改规则", "tone": "warn" }
+      ],
+      "desc": "生存规划三选一页新增「自选规划」入口，全表可搜可买（非今日候选默认双倍价，可调），告别纯随机。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "UnlockHub",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "解锁中心",
+      "version": "1.14.1",
+      "sizeKB": 36,
+      "payloadPath": "bepinex/SurvivalLog.UnlockHub.zip",
+      "dllName": "SurvivalLog.UnlockHub.dll",
+      "readmeDestName": "解锁中心.md",
+      "badges": [
+        { "text": "改规则", "tone": "warn" }
+      ],
+      "desc": "可选角色全解锁、角色专属配方互通、交易货架买完即刷、探索/重生/属性上限与尸潮期操作解锁。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": [
+        "BepInEx/plugins/SurvivalLog.RoleUnlock.dll",
+        "BepInEx/plugins/SurvivalLog.RoleUnlock.dll.disabled",
+        "BepInEx/config/com.local.survivallog.roleunlock.cfg",
+        "MOD说明/角色专属解锁.md"
+      ]
+    },
+    {
+      "id": "EndlessGuard",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "囤鼠桃园（无尽守卫）",
+      "version": "1.9.1",
+      "sizeKB": 102,
+      "payloadPath": "bepinex/SurvivalLog.EndlessGuard.zip",
+      "dllName": "SurvivalLog.EndlessGuard.dll",
+      "readmeDestName": "无尽守卫.md",
+      "badges": [
+        { "text": "改规则 · 无尽向", "tone": "warn" }
+      ],
+      "desc": "无尽模式永不沦陷 + 已沦陷点复活 + 11 条后期拾遗规划 + 防御设施升级与新防御建筑「箭塔」。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "StartMoney",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "开局资金",
+      "version": "0.1.0",
+      "sizeKB": 14,
+      "payloadPath": "bepinex/SurvivalLog.StartMoney.zip",
+      "dllName": "SurvivalLog.StartMoney.dll",
+      "readmeDestName": "开局资金.md",
+      "badges": [
+        { "text": "高影响 · 改开局", "tone": "warn" }
+      ],
+      "desc": "修改新存档与大重生后的开局基础资金（默认 100 万，可调），适合纯体验流或测试流玩家。",
+      "riskLevel": "none",
+      "presets": [],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "ItemOneCell",
+      "category": "balance",
+      "format": "bepinex",
+      "name": "物品一格",
+      "version": "0.1.0",
+      "sizeKB": 25,
+      "payloadPath": "bepinex/SurvivalLog.ItemOneCell.zip",
+      "dllName": "SurvivalLog.ItemOneCell.dll",
+      "readmeDestName": "物品一格.md",
+      "badges": [
+        { "text": "高卸载风险", "tone": "danger" },
+        { "text": "强改储物", "tone": "warn" }
+      ],
+      "desc": "让所有物品只占 1 格：背包、柜子、冰箱、货架里原本 2×2、3×3 的大件全部缩成 1×1。",
+      "riskLevel": "high",
+      "riskTitle": "卸载风险提示（装前必读）",
+      "riskText": "一旦启用并保存存档，日后卸载本 MOD 后首次读档时间会非常长（预计 10 分钟以上），或者必须在卸载前先把柜子与背包里的全部物品丢到地上。",
+      "presets": [],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "RedAlertTowers",
+      "category": "content",
+      "format": "bepinex",
+      "name": "红警防线",
+      "version": "1.3.8",
+      "sizeKB": 10861,
+      "payloadPath": "bepinex/SurvivalLog.RedAlertTowers.zip",
+      "dllName": "SurvivalLog.RedAlertTowers.dll",
+      "readmeDestName": "红警防线.md",
+      "badges": [
+        { "text": "3D 设施扩展", "tone": "accent" },
+        { "text": "卸载注意", "tone": "warn" }
+      ],
+      "desc": "新增 3D 磁暴线圈（闪电链 + 全场联动增伤）、光棱塔（5 格接力支援 + 扩散光波）与烧腐肉核电站。",
+      "riskLevel": "med",
+      "riskTitle": "卸载注意事项",
+      "riskText": "日后卸载本 MOD 前，请务必先在游戏内拆掉存档里已摆放的磁暴线圈、光棱塔和核电站，再执行卸载。",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "DailySurprise",
+      "category": "content",
+      "format": "bepinex",
+      "name": "喜从天降",
+      "version": "1.1.2",
+      "sizeKB": 8886,
+      "payloadPath": "bepinex/SurvivalLog.DailySurprise.zip",
+      "dllName": "SurvivalLog.DailySurprise.dll",
+      "readmeDestName": "喜从天降.md",
+      "badges": [
+        { "text": "随机事件玩法", "tone": "accent" }
+      ],
+      "desc": "每个游戏日睡醒随机降临一个天降事件（好运/平淡/霉运三轴 45 个事件，五档难度一键切换）。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "collegegirl_look_cards",
+      "category": "content",
+      "format": "official",
+      "officialId": "com.local.survivallog.collegegirl_look_cards",
+      "folderName": "collegegirl_look_cards",
+      "name": "香槟千金 · 大学生选人卡",
+      "version": "1.1.0",
+      "sizeKB": 3763,
+      "payloadPath": "official/collegegirl_look_cards.zip",
+      "badges": [
+        { "text": "新选人卡 + 支线剧情", "tone": "official" }
+      ],
+      "desc": "给大学生新增「香槟千金」选人卡：独立立绘、3D 晚礼裙外观、4 条永久特质、五幕支线剧情与手机新联系人（仅新存档生效）。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "collegegirl_look_replace",
+      "category": "content",
+      "format": "official",
+      "officialId": "com.local.survivallog.collegegirl_look_replace",
+      "folderName": "collegegirl_look_replace",
+      "name": "香槟晚礼裙 · 大学生换装",
+      "version": "1.0.0",
+      "sizeKB": 3645,
+      "payloadPath": "official/collegegirl_look_replace.zip",
+      "badges": [
+        { "text": "外观替换 · 旧档可用", "tone": "official" }
+      ],
+      "desc": "将原版大学生的外观与立绘替换为香槟晚礼裙 3D 模型，不改玩法，老存档直接生效。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "challenge_pact",
+      "category": "content",
+      "format": "official",
+      "officialId": "com.local.survivallog.challenge_pact",
+      "folderName": "challenge_pact",
+      "name": "挑战契约",
+      "version": "1.1.0",
+      "sizeKB": 922,
+      "payloadPath": "official/challenge_pact.zip",
+      "badges": [
+        { "text": "新规则挑战", "tone": "official" }
+      ],
+      "desc": "签订高风险高回报的生存挑战契约，附带独立账本、结算判定与专属奖励窗口。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    },
+    {
+      "id": "lucky_slots",
+      "category": "content",
+      "format": "official",
+      "officialId": "com.local.survivallog.lucky_slots",
+      "folderName": "lucky_slots",
+      "name": "幸运老虎机",
+      "version": "1.0.0",
+      "sizeKB": 2088,
+      "payloadPath": "official/lucky_slots.zip",
+      "badges": [
+        { "text": "3D 互动家具", "tone": "official" }
+      ],
+      "desc": "新增可建造的 3D 幸运老虎机家具，在家就能拉杆抽奖赢取各类物资和惊喜道具。",
+      "riskLevel": "none",
+      "presets": ["full"],
+      "defaultChecked": false,
+      "legacyCleanup": []
+    }
+  ]
+}
