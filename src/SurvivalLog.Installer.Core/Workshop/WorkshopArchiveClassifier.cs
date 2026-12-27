@@ -54,7 +54,8 @@ namespace SurvivalLog.Installer.Core.Workshop
             string clean;
             try { clean = SafeZipExtractor.NormalizeRelativePath(candidate); }
             catch (InvalidDataException) { return false; }
-            return !IsExplicitBaseOrSystemFile(clean)
+            return !HasTrailingDotOrSpaceSegment(clean)
+                && !IsExplicitBaseOrSystemFile(clean)
                 && AllowedPrefixes.Any(p => clean.StartsWith(p, StringComparison.OrdinalIgnoreCase) && clean.Length > p.Length);
         }
 
@@ -250,7 +251,7 @@ namespace SurvivalLog.Installer.Core.Workshop
                 return;
             }
 
-            result.Files.Add(new PlannedFileEntry
+            var planned = new PlannedFileEntry
             {
                 SourceEntryName = isZip ? entry.ZipEntry.FullName : null,
                 SourceDiskPath = isZip ? null : entry.DiskPath,
@@ -258,7 +259,10 @@ namespace SurvivalLog.Installer.Core.Workshop
                 IsConfig = targetRelPath.StartsWith("BepInEx/config/", StringComparison.OrdinalIgnoreCase)
                            && targetRelPath.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase),
                 SizeBytes = entry.Length
-            });
+            };
+            var existingIdx = result.Files.FindIndex(f => string.Equals(f.TargetRelPath, targetRelPath, StringComparison.OrdinalIgnoreCase));
+            if (existingIdx >= 0) result.Files[existingIdx] = planned;
+            else result.Files.Add(planned);
         }
 
         private static bool TryMapWhitelistTarget(string logicalPath, bool hasBepInEx, out string canonicalTarget)
@@ -310,9 +314,13 @@ namespace SurvivalLog.Installer.Core.Workshop
             if (string.IsNullOrWhiteSpace(rawPath) || rawPath.Any(char.IsControl)) return false;
             var candidate = isDirectory ? rawPath.TrimEnd('/', '\\') : rawPath;
             if (candidate.Length == 0) return false;
-            try { cleanPath = SafeZipExtractor.NormalizeRelativePath(candidate); return true; }
+            try { cleanPath = SafeZipExtractor.NormalizeRelativePath(candidate); }
             catch (InvalidDataException) { return false; }
+            return !HasTrailingDotOrSpaceSegment(cleanPath);
         }
+
+        private static bool HasTrailingDotOrSpaceSegment(string path) =>
+            path.Split('/').Any(seg => seg.EndsWith(".", StringComparison.Ordinal) || seg.EndsWith(" ", StringComparison.Ordinal));
 
         private static void StripCommonWrapper(List<LogicalEntry> entries)
         {
@@ -358,11 +366,11 @@ namespace SurvivalLog.Installer.Core.Workshop
 
         private static void ProbeZipEntriesReadable(List<PlannedFileEntry> plannedFiles, List<LogicalEntry> entries)
         {
-            var byName = entries.ToDictionary(e => e.ZipEntry.FullName, e => e.ZipEntry, StringComparer.Ordinal);
+            var targetNames = new HashSet<string>(plannedFiles.Select(f => f.SourceEntryName), StringComparer.Ordinal);
             var buf = new byte[1];
-            foreach (var planned in plannedFiles)
-                if (planned.SizeBytes > 0 && byName.TryGetValue(planned.SourceEntryName, out var zipEntry))
-                    using (var s = zipEntry.Open()) s.Read(buf, 0, 1);
+            foreach (var entry in entries)
+                if (entry.Length > 0 && targetNames.Contains(entry.ZipEntry.FullName))
+                    using (var s = entry.ZipEntry.Open()) s.Read(buf, 0, 1);
         }
 
         private static string ReadRootReadme(List<string> topFiles, IList<string> warnings)

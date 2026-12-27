@@ -56,6 +56,10 @@ namespace SurvivalLog.Installer.Tests
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("//server/share/BepInEx/plugins/Foo.dll"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/config/BepInEx.cfg"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("bepinex/CONFIG/bepinex.cfg"));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/config/BepInEx.cfg."));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/config/BepInEx.cfg "));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/config./custom.cfg"));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/plugins /Foo.dll"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/core/BepInEx.Core.dll"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/unity-libs/libs.zip"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/cache/chainloader.cache"));
@@ -346,6 +350,51 @@ namespace SurvivalLog.Installer.Tests
             var truncatedResult = WorkshopArchiveClassifier.Classify(truncatedDir, "30003");
             Assert.StartsWith("AAA", truncatedResult.ReadmeText);
             Assert.Contains("已截断", truncatedResult.ReadmeText);
+        }
+
+        [Fact]
+        public void Classify_DuplicateZipEntries_DoesNotThrowAndDeduplicatesTarget()
+        {
+            var itemDir = CreateItemDir("dup_zip_entries");
+            var newerBytes = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0x01, 0x02 };
+            CreateZip(Path.Combine(itemDir, "DupMod.zip"), new[]
+            {
+                ("BepInEx/plugins/Foo.dll", FakePeBytes),
+                ("BepInEx/plugins/Foo.dll", newerBytes)
+            });
+
+            var result = WorkshopArchiveClassifier.Classify(itemDir, "40001");
+
+            Assert.Equal(WorkshopItemKind.BepInExZip, result.Kind);
+            var single = Assert.Single(result.Files);
+            Assert.Equal("BepInEx/plugins/Foo.dll", single.TargetRelPath);
+            Assert.Equal(newerBytes.Length, single.SizeBytes);
+        }
+
+        [Fact]
+        public void Classify_TrailingDotOrSpaceZipEntry_RejectedAsUnsafePath()
+        {
+            var cases = new[]
+            {
+                "BepInEx/config/BepInEx.cfg.",
+                "BepInEx/config/BepInEx.cfg ",
+                "BepInEx/config./foo.cfg",
+                "BepInEx/plugins /Foo.dll"
+            };
+
+            for (var i = 0; i < cases.Length; i++)
+            {
+                var itemDir = CreateItemDir("ntfs_alias_" + i);
+                CreateZip(Path.Combine(itemDir, "alias.zip"), new[]
+                {
+                    ("BepInEx/plugins/Good.dll", FakePeBytes),
+                    (cases[i], FakePeBytes)
+                });
+
+                var result = WorkshopArchiveClassifier.Classify(itemDir, "4001" + i);
+                Assert.Equal(WorkshopItemKind.Unsupported, result.Kind);
+                Assert.Equal(UnsupportedReason.UnsafePath, result.UnsupportedReason);
+            }
         }
 
         private string CreateItemDir(string name)
