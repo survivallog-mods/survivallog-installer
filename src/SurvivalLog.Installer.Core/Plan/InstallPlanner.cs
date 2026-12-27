@@ -45,7 +45,7 @@ namespace SurvivalLog.Installer.Core.Plan
 
                 if (selectedIds.Contains(item.Id))
                 {
-                    var conflict = ClassifySelected(item, scan, isBase);
+                    var conflict = ClassifySelected(catalog, item, scan, isBase);
                     if (conflict == null)
                     {
                         plan.FreshInstalls.Add(item);
@@ -272,11 +272,11 @@ namespace SurvivalLog.Installer.Core.Plan
             return risks;
         }
 
-        private static ConflictItem ClassifySelected(CatalogItem item, LocalScanResult scan, bool isBase)
+        private static ConflictItem ClassifySelected(CatalogDocument catalog, CatalogItem item, LocalScanResult scan, bool isBase)
         {
             if (isBase)
             {
-                return ClassifyBase(item, scan);
+                return ClassifyBase(catalog, item, scan);
             }
 
             if (IsFormat(item, "official"))
@@ -292,7 +292,7 @@ namespace SurvivalLog.Installer.Core.Plan
             return null;
         }
 
-        private static ConflictItem ClassifyBase(CatalogItem item, LocalScanResult scan)
+        private static ConflictItem ClassifyBase(CatalogDocument catalog, CatalogItem item, LocalScanResult scan)
         {
             if (scan.BaseState == BaseInstallState.NotInstalled)
             {
@@ -327,7 +327,8 @@ namespace SurvivalLog.Installer.Core.Plan
                 };
             }
 
-            return CreateVersionConflict(item, scan.BaseVersion, wasDisabled: false);
+            var targetBaseVersion = !string.IsNullOrWhiteSpace(catalog.BaseVersion) ? catalog.BaseVersion : item.Version;
+            return CreateVersionConflict(item, scan.BaseVersion, wasDisabled: false, targetVersion: targetBaseVersion);
         }
 
         private static ConflictItem ClassifyOfficial(CatalogItem item, LocalScanResult scan)
@@ -375,9 +376,10 @@ namespace SurvivalLog.Installer.Core.Plan
             return null;
         }
 
-        private static ConflictItem CreateVersionConflict(CatalogItem item, string localVersion, bool wasDisabled)
+        private static ConflictItem CreateVersionConflict(CatalogItem item, string localVersion, bool wasDisabled, string targetVersion = null)
         {
-            var cmp = CompareVersions(localVersion, item.Version);
+            var effectiveTarget = !string.IsNullOrWhiteSpace(targetVersion) ? targetVersion : item.Version;
+            var cmp = CompareVersions(localVersion, effectiveTarget);
             ConflictKind kind;
             if (cmp > 0)
             {

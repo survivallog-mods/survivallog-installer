@@ -33,22 +33,20 @@ $tmpZip = $outZip + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
 
 try {
     New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $stageDir 'BepInEx\core') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $stageDir 'BepInEx\plugins') -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $stageDir 'BepInEx\unity-libs') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $stageDir 'BepInEx\config') -Force | Out-Null
 
     Copy-Item -LiteralPath (Join-Path $GameDir 'winhttp.dll') -Destination $stageDir -Force
     Copy-Item -LiteralPath (Join-Path $GameDir 'doorstop_config.ini') -Destination $stageDir -Force
     Copy-Item -LiteralPath (Join-Path $GameDir '.doorstop_version') -Destination $stageDir -Force
     Copy-Item -LiteralPath (Join-Path $GameDir 'dotnet') -Destination $stageDir -Recurse -Force
-    Copy-Item -Path (Join-Path $GameDir 'BepInEx\core\*') -Destination (Join-Path $stageDir 'BepInEx\core') -Recurse -Force
-    Copy-Item -Path (Join-Path $GameDir 'BepInEx\unity-libs\*') -Destination (Join-Path $stageDir 'BepInEx\unity-libs') -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $GameDir 'BepInEx\core') -Destination (Join-Path $stageDir 'BepInEx') -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $GameDir 'BepInEx\unity-libs') -Destination (Join-Path $stageDir 'BepInEx') -Recurse -Force
     Copy-Item -LiteralPath $readmeSrc -Destination (Join-Path $stageDir 'README.md') -Force
 
     $cfgDst = Join-Path $stageDir 'BepInEx\config\BepInEx.cfg'
     $cfgText = [System.IO.File]::ReadAllText((Join-Path $GameDir 'BepInEx\config\BepInEx.cfg'), [System.Text.UTF8Encoding]::new($false))
-    $sectionPattern = '(?sm)(\[Logging\.Disk\].*?)(?=\r?\n\[|\z)'
+    $sectionPattern = '(?sm)(^\[Logging\.Disk\]\r?\n.*?)(?=\r?\n\[|\z)'
     $sectionMatch = [regex]::Match($cfgText, $sectionPattern)
     if (-not $sectionMatch.Success) {
         throw 'BepInEx.cfg 缺少 [Logging.Disk] 配置节。'

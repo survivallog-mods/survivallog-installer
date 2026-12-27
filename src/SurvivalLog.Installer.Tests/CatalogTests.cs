@@ -112,6 +112,17 @@ namespace SurvivalLog.Installer.Tests
         }
 
         [Fact]
+        public void CatalogLoader_BaseItemVersionMismatch_ThrowsInvalidDataException()
+        {
+            var json = File.ReadAllText(GetRealCatalogPath());
+            var doc = CatalogLoader.LoadFromJson(json);
+            doc.Items.Single(i => i.Format == "base").Version = "2.9.9";
+
+            var mutated = JsonConvert.SerializeObject(doc);
+            Assert.Throws<InvalidDataException>(() => CatalogLoader.LoadFromJson(mutated));
+        }
+
+        [Fact]
         public void CatalogLoader_RetiredSuiteFilesContainsCfg_ThrowsInvalidDataException()
         {
             var json = File.ReadAllText(GetRealCatalogPath());

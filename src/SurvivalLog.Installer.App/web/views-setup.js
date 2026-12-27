@@ -311,35 +311,11 @@
       </div>`;
   }
 
-  function renderCustom(state) {
+  function renderModGridInner(state) {
     const { catalog, scan } = state;
     const categories = catalog.categories || [];
     const cat = categories[state.catIndex] || categories[0];
     if (!cat) return '';
-
-    const hasBaseSelected = state.selected.has('base');
-    const selectedBep = catalog.items.filter((m) => m.format === 'bepinex' && state.selected.has(m.id)).length;
-    const baseMissingWarn = !hasBaseSelected && selectedBep > 0 && scan.baseState !== 'Installed';
-
-    const tabSubs = {
-      core: '前置默认勾·可取消',
-      qol: '高推荐·原版平衡',
-      balance: '按需·影响平衡',
-      content: '含官方格式角标'
-    };
-
-    const tabsHtml = categories.map((c, idx) => {
-      const catItems = catalog.items.filter((m) => m.category === c.id);
-      const cnt = catItems.filter((m) => state.selected.has(m.id)).length;
-      return `
-        <button type="button" class="cat-tab ${idx === state.catIndex ? 'active' : ''}" data-cat="${idx}">
-          <div class="cat-tab-top">
-            <span class="cat-tab-title">${esc(c.title)}</span>
-            <span class="cat-tab-count">${cnt}/${catItems.length}</span>
-          </div>
-          <div class="cat-tab-sub">${esc(tabSubs[c.id] || c.shortTitle || '')}</div>
-        </button>`;
-    }).join('');
 
     const q = state.searchQuery.trim().toLowerCase();
     const catItems = catalog.items.filter((m) => m.category === cat.id);
@@ -381,6 +357,41 @@
         </div>`;
     }).join('');
 
+    return cardsHtml || '<div class="panel-box" style="grid-column:1/-1;text-align:center;color:var(--text-muted)">本页没有匹配的 MOD</div>';
+  }
+
+  function renderCustom(state) {
+    const { catalog, scan } = state;
+    const categories = catalog.categories || [];
+    const cat = categories[state.catIndex] || categories[0];
+    if (!cat) return '';
+
+    const hasBaseSelected = state.selected.has('base');
+    const selectedBep = catalog.items.filter((m) => m.format === 'bepinex' && state.selected.has(m.id)).length;
+    const baseMissingWarn = !hasBaseSelected && selectedBep > 0 && scan.baseState !== 'Installed';
+
+    const tabSubs = {
+      core: '前置默认勾·可取消',
+      qol: '高推荐·原版平衡',
+      balance: '按需·影响平衡',
+      content: '含官方格式角标'
+    };
+
+    const tabsHtml = categories.map((c, idx) => {
+      const catItems = catalog.items.filter((m) => m.category === c.id);
+      const cnt = catItems.filter((m) => state.selected.has(m.id)).length;
+      return `
+        <button type="button" class="cat-tab ${idx === state.catIndex ? 'active' : ''}" data-cat="${idx}">
+          <div class="cat-tab-top">
+            <span class="cat-tab-title">${esc(c.title)}</span>
+            <span class="cat-tab-count">${cnt}/${catItems.length}</span>
+          </div>
+          <div class="cat-tab-sub">${esc(tabSubs[c.id] || c.shortTitle || '')}</div>
+        </button>`;
+    }).join('');
+
+    const q = state.searchQuery.trim().toLowerCase();
+    const catItems = catalog.items.filter((m) => m.category === cat.id);
     const showSearch = catItems.length > 3 || q.length > 0;
     return `
       <div class="cat-tabs">${tabsHtml}</div>
@@ -401,9 +412,9 @@
         </div>
       </div>
       <div class="mod-grid ${cat.id === 'core' ? 'single-col' : ''}">
-        ${cardsHtml || '<div class="panel-box" style="grid-column:1/-1;text-align:center;color:var(--text-muted)">本页没有匹配的 MOD</div>'}
+        ${renderModGridInner(state)}
       </div>`;
   }
 
-  window.SLViewsSetup = { renderHome, renderMode, renderCustom };
+  window.SLViewsSetup = { renderHome, renderMode, renderCustom, renderModGridInner };
 })();

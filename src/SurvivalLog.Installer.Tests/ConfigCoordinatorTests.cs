@@ -25,6 +25,21 @@ namespace SurvivalLog.Installer.Tests
             {
                 if (Directory.Exists(_gameDir))
                 {
+                    foreach (var file in Directory.GetFiles(_gameDir, "*", SearchOption.AllDirectories))
+                    {
+                        try
+                        {
+                            var attrs = File.GetAttributes(file);
+                            if ((attrs & FileAttributes.ReadOnly) != 0)
+                            {
+                                File.SetAttributes(file, attrs & ~FileAttributes.ReadOnly);
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+
                     Directory.Delete(_gameDir, recursive: true);
                 }
             }
@@ -71,6 +86,7 @@ namespace SurvivalLog.Installer.Tests
             Assert.Contains("# 玩家自定义动作时长配置", afterText);
             Assert.Contains("; 保留这行注释", afterText);
             Assert.Contains("[其他]\r\nOverrides = 1001:200", afterText);
+            Assert.Contains("[迁移]\r\nDefaultsV21 = true", afterText);
 
             var after = QuickActionCfgEditor.ReadFiveKeys(cfgPath);
             Assert.Equal(500, after["qa_item"]);
@@ -114,7 +130,10 @@ namespace SurvivalLog.Installer.Tests
                 "娱乐锻炼Ms = 0\n" +
                 "\n" +
                 "[其他]\n" +
-                "Overrides = 2002:100\n";
+                "Overrides = 2002:100\n" +
+                "\n" +
+                "[迁移]\n" +
+                "DefaultsV21 = true\n";
             Assert.Equal(expected, File.ReadAllText(cfgPath, Encoding.UTF8));
         }
 
@@ -145,6 +164,7 @@ namespace SurvivalLog.Installer.Tests
             Assert.Contains("# 无分类修改段", text);
             Assert.Contains("[其他]\r\nOverrides = 1001:200", text);
             Assert.Contains("[分类修改]", text);
+            Assert.Contains("[迁移]\r\nDefaultsV21 = true", text);
 
             var parsed = QuickActionCfgEditor.ReadFiveKeys(cfgPath);
             Assert.Equal(500, parsed["qa_item"]);
@@ -172,6 +192,8 @@ namespace SurvivalLog.Installer.Tests
             Assert.Contains("[分类修改]", text);
             Assert.Contains("[其他]", text);
             Assert.Contains("Overrides = ", text);
+            Assert.Contains("[迁移]", text);
+            Assert.Contains("DefaultsV21 = true", text);
 
             var parsed = QuickActionCfgEditor.ReadFiveKeys(cfgPath);
             Assert.Equal(500, parsed["qa_item"]);
@@ -275,6 +297,91 @@ namespace SurvivalLog.Installer.Tests
             Assert.Equal(0, removed);
             Assert.Single(warnings);
             Assert.Equal(content, File.ReadAllText(pendingPath, Encoding.UTF8));
+        }
+
+        [Fact]
+        public void QuickActionCfgEditor_ExistingMigrationSection_SetsDefaultsV21True()
+        {
+            var cfgPath = Path.Combine(_gameDir, QuickActionCfgKeys.CfgRelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(cfgPath));
+
+            var withFalse =
+                "# 注释保留\r\n" +
+                "[迁移]\r\n" +
+                "; 迁移说明\r\n" +
+                "DefaultsV21 = false\r\n" +
+                "\r\n" +
+                "[分类修改]\r\n" +
+                "物品使用Ms = 500\r\n" +
+                "家具功能Ms = 500\r\n" +
+                "房屋维护Ms = 500\r\n" +
+                "杂项交互Ms = 500\r\n" +
+                "娱乐锻炼Ms = 500\r\n" +
+                "\r\n" +
+                "[其他]\r\n" +
+                "Overrides = 7:8\r\n";
+            File.WriteAllText(cfgPath, withFalse, new UTF8Encoding(true));
+
+            QuickActionCfgEditor.ApplyFiveKeys(cfgPath, new Dictionary<string, bool> { ["qa_furn"] = false });
+
+            AssertNoUtf8Bom(cfgPath);
+            var text = File.ReadAllText(cfgPath, Encoding.UTF8);
+            Assert.Contains("# 注释保留", text);
+            Assert.Contains("; 迁移说明", text);
+            Assert.Contains("DefaultsV21 = true", text);
+            Assert.DoesNotContain("DefaultsV21 = false", text);
+            Assert.Contains("[其他]\r\nOverrides = 7:8", text);
+            Assert.Equal(0, QuickActionCfgEditor.ReadFiveKeys(cfgPath)["qa_furn"]);
+
+            var withoutKey =
+                "[迁移]\n" +
+                "OtherFlag = true\n" +
+                "\n" +
+                "[分类修改]\n" +
+                "家具功能Ms = 500\n";
+            File.WriteAllText(cfgPath, withoutKey, new UTF8Encoding(false));
+
+            QuickActionCfgEditor.ApplyFiveKeys(cfgPath, new Dictionary<string, bool> { ["qa_fun"] = false });
+
+            AssertNoUtf8Bom(cfgPath);
+            var insertedText = File.ReadAllText(cfgPath, Encoding.UTF8);
+            Assert.Contains("[迁移]\nOtherFlag = true\nDefaultsV21 = true\n", insertedText);
+            Assert.Equal(0, QuickActionCfgEditor.ReadFiveKeys(cfgPath)["qa_fun"]);
+        }
+
+        [Fact]
+        public void ConfigWriters_ReadOnlyTargets_UpdateAtomicallyWithoutThrowing()
+        {
+            var qaPath = Path.Combine(_gameDir, QuickActionCfgKeys.CfgRelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(qaPath));
+            File.WriteAllText(qaPath, "[分类修改]\r\n家具功能Ms = 500\r\n[迁移]\r\nDefaultsV21 = false\r\n", new UTF8Encoding(false));
+            File.SetAttributes(qaPath, FileAttributes.ReadOnly);
+
+            var mcCfgPath = Path.Combine(_gameDir, ModCenterCoordinator.ModCenterCfgRelPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(mcCfgPath));
+            File.WriteAllText(mcCfgPath, "[DisabledTp]\r\nSurvivalLog.QuickAction.dll = true\r\n", new UTF8Encoding(false));
+            File.SetAttributes(mcCfgPath, FileAttributes.ReadOnly);
+
+            var pendingPath = Path.Combine(_gameDir, ModCenterCoordinator.PendingJsonRelPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(pendingPath));
+            File.WriteAllText(
+                pendingPath,
+                "{\"ops\":[{\"op\":\"disable\",\"target\":\"plugins/SurvivalLog.QuickAction.dll\"}]}",
+                new UTF8Encoding(false));
+            File.SetAttributes(pendingPath, FileAttributes.ReadOnly);
+
+            QuickActionCfgEditor.ApplyFiveKeys(qaPath, new Dictionary<string, bool> { ["qa_furn"] = false });
+            var cleared = ModCenterCoordinator.ClearDisabledMarker(_gameDir, "SurvivalLog.QuickAction.dll");
+            var removed = ModCenterCoordinator.RemoveConflictingPendingOps(_gameDir, "SurvivalLog.QuickAction.dll");
+
+            Assert.True(cleared);
+            Assert.Equal(1, removed);
+            AssertNoUtf8Bom(qaPath);
+            AssertNoUtf8Bom(mcCfgPath);
+            AssertNoUtf8Bom(pendingPath);
+            Assert.Contains("DefaultsV21 = true", File.ReadAllText(qaPath, Encoding.UTF8));
+            Assert.Contains("SurvivalLog.QuickAction.dll = false", File.ReadAllText(mcCfgPath, Encoding.UTF8));
+            Assert.Empty((JArray)JObject.Parse(File.ReadAllText(pendingPath, Encoding.UTF8))["ops"]);
         }
 
         private static void AssertNoUtf8Bom(string path)

@@ -229,6 +229,8 @@ namespace SurvivalLog.Installer.Core.Engine
             var modsDir = Path.Combine(gameDir, "Mods");
             var targetDir = SafeZipExtractor.ResolveSafeDestPath(modsDir, item.FolderName);
             var stageDir = Path.Combine(modsDir, ".sl_stage_" + Guid.NewGuid().ToString("N"));
+            var backupDir = Path.Combine(modsDir, ".sl_bak_" + Guid.NewGuid().ToString("N"));
+            var movedOldToBackup = false;
             try
             {
                 using (var zipStream = payload.OpenEntryStream(item.PayloadPath))
@@ -250,6 +252,39 @@ namespace SurvivalLog.Installer.Core.Engine
                     }
                 }
 
+                if (Directory.Exists(targetDir))
+                {
+                    Directory.Move(targetDir, backupDir);
+                    movedOldToBackup = true;
+                }
+
+                try
+                {
+                    Directory.Move(stageDir, targetDir);
+                }
+                catch
+                {
+                    if (movedOldToBackup && !Directory.Exists(targetDir) && Directory.Exists(backupDir))
+                    {
+                        try
+                        {
+                            Directory.Move(backupDir, targetDir);
+                            movedOldToBackup = false;
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    throw;
+                }
+
+                if (movedOldToBackup)
+                {
+                    FileOps.BestEffortDeleteDirectory(backupDir);
+                    movedOldToBackup = false;
+                }
+
                 if (scan.InstalledMods.TryGetValue(item.Id, out var localInfo) &&
                     !string.IsNullOrWhiteSpace(localInfo.ActualPath) &&
                     FileOps.IsPathUnderDirectory(modsDir, localInfo.ActualPath) &&
@@ -257,9 +292,6 @@ namespace SurvivalLog.Installer.Core.Engine
                 {
                     FileOps.TryDeleteDirectory(localInfo.ActualPath);
                 }
-
-                FileOps.TryDeleteDirectory(targetDir);
-                Directory.Move(stageDir, targetDir);
             }
             finally
             {

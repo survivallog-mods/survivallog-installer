@@ -654,6 +654,64 @@ namespace SurvivalLog.Installer.Tests
             Assert.True(File.Exists(dllPath));
         }
 
+        [Fact]
+        public void FileOps_IsPathUnderDirectory_RejectsParentDirWithTrailingSlash()
+        {
+            var modsDir = FullPath("Mods");
+            Directory.CreateDirectory(modsDir);
+            var childDir = Path.Combine(modsDir, "challenge_pact");
+            var method = typeof(InstallEngine).Assembly
+                .GetType("SurvivalLog.Installer.Core.Engine.FileOps", throwOnError: true)
+                .GetMethod("IsPathUnderDirectory");
+
+            Assert.False((bool)method.Invoke(null, new object[] { modsDir, modsDir }));
+            Assert.False((bool)method.Invoke(null, new object[] { modsDir, modsDir + Path.DirectorySeparatorChar }));
+            Assert.True((bool)method.Invoke(null, new object[] { modsDir, childDir }));
+        }
+
+        [Fact]
+        public void InstallEngine_OfficialOverwriteWithLockedTargetFile_PreservesExistingMod()
+        {
+            var catalog = BuildTestCatalog();
+            WriteZip("official/challenge_pact.zip", new Dictionary<string, string>
+            {
+                ["mod.json"] = "{ \"id\": \"com.local.survivallog.challenge_pact\", \"version\": \"1.2.0\" }",
+                ["content/data.txt"] = "new-data"
+            });
+            WritePayloadCatalog(catalog);
+
+            var lockedPath = WriteFile("Mods/challenge_pact/mod.json", "{ \"id\": \"com.local.survivallog.challenge_pact\", \"version\": \"1.0.0\" }");
+            WriteFile("Mods/challenge_pact/content/data.txt", "old-data");
+
+            var scan = LocalScanner.Scan(_gameDir, catalog, new[] { _steamLibDir }, _ => false);
+            var plan = InstallPlanner.Build(catalog, scan, new PlanInput
+            {
+                SelectedIds = new HashSet<string> { "challenge_pact" },
+                ConflictDecisions = new Dictionary<string, ConflictAction>
+                {
+                    ["challenge_pact"] = ConflictAction.Overwrite
+                }
+            });
+
+            using (var lockStream = new FileStream(lockedPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            using (var payload = PayloadSource.OpenAuto(null, _payloadDir))
+            {
+                var summary = InstallEngine.Execute(
+                    catalog,
+                    payload,
+                    scan,
+                    plan,
+                    new InstallExecutionOptions { SkipProcessCheckForTest = true });
+
+                Assert.False(summary.Success);
+                Assert.False(string.IsNullOrEmpty(summary.ErrorMessage));
+            }
+
+            Assert.Equal("old-data", ReadFile("Mods/challenge_pact/content/data.txt"));
+            Assert.Empty(Directory.GetDirectories(FullPath("Mods"), ".sl_stage_*"));
+            Assert.Empty(Directory.GetDirectories(FullPath("Mods"), ".sl_bak_*"));
+        }
+
         private static CatalogDocument BuildTestCatalog()
         {
             return new CatalogDocument

@@ -69,7 +69,16 @@ namespace SurvivalLog.Installer.App
                 Directory.CreateDirectory(userDataFolder);
 
                 _environment = await CoreWebView2Environment.CreateAsync(browserExecutableFolder: null, userDataFolder);
+                if (IsDisposed || _webView == null || _webView.IsDisposed)
+                {
+                    return;
+                }
+
                 await _webView.EnsureCoreWebView2Async(_environment);
+                if (IsDisposed || _webView == null || _webView.IsDisposed)
+                {
+                    return;
+                }
 
                 var core = _webView.CoreWebView2;
                 core.Settings.AreDefaultContextMenusEnabled = false;
@@ -88,6 +97,11 @@ namespace SurvivalLog.Installer.App
             }
             catch (Exception ex)
             {
+                if (IsDisposed || _webView == null || _webView.IsDisposed)
+                {
+                    return;
+                }
+
                 MessageBox.Show(
                     this,
                     "初始化界面组件失败：" + ex.Message,
@@ -157,7 +171,27 @@ namespace SurvivalLog.Installer.App
                 rawJson = e.WebMessageAsJson;
             }
 
-            _bridge.HandleMessage(rawJson);
+            if (!IsHandleCreated || IsDisposed)
+            {
+                return;
+            }
+
+            try
+            {
+                BeginInvoke(new Action<string>(msg =>
+                {
+                    if (!IsDisposed)
+                    {
+                        _bridge.HandleMessage(msg);
+                    }
+                }), rawJson);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
 
         private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
@@ -230,7 +264,9 @@ namespace SurvivalLog.Installer.App
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (_bridge.IsExecuting)
+            if (_bridge.IsExecuting &&
+                e.CloseReason != CloseReason.WindowsShutDown &&
+                e.CloseReason != CloseReason.TaskManagerClosing)
             {
                 MessageBox.Show(
                     this,

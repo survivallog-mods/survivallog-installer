@@ -33,7 +33,19 @@ namespace SurvivalLog.Installer.App
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            RuntimeBootstrap.EnsureNativeWebView2Loader();
+            try
+            {
+                RuntimeBootstrap.EnsureNativeWebView2Loader();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "加载界面运行库失败：" + ex.Message,
+                    "生存日志 MOD 一键安装器",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return 1;
+            }
             if (!IsWebView2RuntimeAvailable())
             {
                 ShowMissingWebView2Dialog();
@@ -86,7 +98,19 @@ namespace SurvivalLog.Installer.App
                 };
                 downloadBtn.Click += (_, __) =>
                 {
-                    Process.Start(new ProcessStartInfo(WebView2DownloadUrl) { UseShellExecute = true });
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(WebView2DownloadUrl) { UseShellExecute = true });
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(
+                            form,
+                            "无法自动打开浏览器，请手动访问：\r\n" + WebView2DownloadUrl + "\r\n\r\n错误信息：" + ex.Message,
+                            "生存日志 MOD 一键安装器",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                    }
                 };
 
                 var closeBtn = new Button

@@ -128,7 +128,8 @@ namespace SurvivalLog.Installer.Core.Engine
             var parentFull = Path.GetFullPath(parentDir)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var candidateFull = Path.GetFullPath(candidatePath);
-            return candidateFull.StartsWith(parentFull, StringComparison.OrdinalIgnoreCase);
+            return candidateFull.Length > parentFull.Length &&
+                   candidateFull.StartsWith(parentFull, StringComparison.OrdinalIgnoreCase);
         }
 
         public static void ClearReadOnly(string path)

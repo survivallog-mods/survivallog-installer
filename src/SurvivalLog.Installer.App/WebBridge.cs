@@ -142,8 +142,20 @@ namespace SurvivalLog.Installer.App
                 else if (_payload == null)
                 {
                     var exePath = Assembly.GetExecutingAssembly().Location;
-                    _payload = PayloadSource.OpenAuto(exePath, _devPayloadDir);
-                    _catalog = CatalogLoader.LoadFromJson(_payload.ReadCatalogJson());
+                    IPayloadSource localPayload = null;
+                    try
+                    {
+                        localPayload = PayloadSource.OpenAuto(exePath, _devPayloadDir);
+                        var localCatalog = CatalogLoader.LoadFromJson(localPayload.ReadCatalogJson());
+                        _payload = localPayload;
+                        _catalog = localCatalog;
+                        localPayload = null;
+                    }
+                    catch
+                    {
+                        localPayload?.Dispose();
+                        throw;
+                    }
                 }
             }
 
@@ -168,6 +180,12 @@ namespace SurvivalLog.Installer.App
         private void HandleScanDir(JToken id, JObject p)
         {
             EnsureInitialized();
+            if (IsExecuting)
+            {
+                SendError(id, "正在执行安装或卸载任务，请等待完成后再切换目录。");
+                return;
+            }
+
             var gameDir = p.Value<string>("gameDir") ?? string.Empty;
             _currentScan = LocalScanner.Scan(gameDir, _catalog, _discovery.SteamLibraries);
             SendOk(id, new { scan = _currentScan });
@@ -176,6 +194,12 @@ namespace SurvivalLog.Installer.App
         private void HandleBrowseDir(JToken id, JObject p)
         {
             EnsureInitialized();
+            if (IsExecuting)
+            {
+                SendError(id, "正在执行安装或卸载任务，请等待完成后再切换目录。");
+                return;
+            }
+
             var initialDir = p.Value<string>("initialDir");
             if (string.IsNullOrWhiteSpace(initialDir))
             {

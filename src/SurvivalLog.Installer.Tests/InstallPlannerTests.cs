@@ -39,6 +39,27 @@ namespace SurvivalLog.Installer.Tests
         }
 
         [Fact]
+        public void Build_BaseVersionPrefersCatalogBaseVersionOverItemVersion()
+        {
+            var catalog = CreateCatalog();
+            catalog.BaseVersion = "3.1.0";
+            var scan = new LocalScanResult
+            {
+                BaseState = BaseInstallState.Installed,
+                BaseVersion = "3.0.0"
+            };
+
+            var plan = InstallPlanner.Build(catalog, scan, new PlanInput
+            {
+                SelectedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "base" }
+            });
+
+            var conflict = Assert.Single(plan.Conflicts);
+            Assert.Equal(ConflictKind.Upgrade, conflict.Kind);
+            Assert.Equal(ConflictAction.Overwrite, conflict.DefaultAction);
+        }
+
+        [Fact]
         public void Build_BrokenBase_ClassifiedAsBaseBrokenDefaultOverwrite()
         {
             var catalog = CreateCatalog();

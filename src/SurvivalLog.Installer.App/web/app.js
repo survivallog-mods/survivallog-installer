@@ -137,16 +137,19 @@
   }
 
   async function rescanDirectory(rawDir) {
-    if (state.busy) return;
+    if (state.busy) return false;
     const target = typeof rawDir === 'string' ? rawDir.trim() : state.gameDirInput.trim();
+    let ok = false;
     try {
       const res = await rpc.scanDir(target);
       applyScan(res.scan);
       showToast(res.scan.validGameDir ? (res.scan.gameRunning ? '检测到游戏仍在运行' : '目录检测完成') : '未在该目录找到 SurvivalLog.exe');
+      ok = true;
     } catch (err) {
       showToast('扫描失败：' + err.message);
     }
     render();
+    return ok;
   }
 
   async function browseDirectory() {
@@ -237,12 +240,16 @@
         qaSubModified: Boolean(state.qaSubModified)
       };
       const res = await rpc.runInstall(payload);
-      if (res.scan) applyScan(res.scan);
       state.busy = false;
       if (res.summary && res.summary.success) {
+        if (res.scan) applyScan(res.scan);
         state.lastResult = res.summary;
         state.screen = 'done';
       } else {
+        if (res.scan) {
+          state.scan = res.scan;
+          state.plan = null;
+        }
         state.progressError = (res.summary && res.summary.errorMessage) || '安装失败，请查看日志。';
       }
     } catch (err) {
@@ -286,12 +293,16 @@
     render();
     try {
       const res = await rpc.runUninstall(itemIds, purgeAll);
-      if (res.scan) applyScan(res.scan);
       state.busy = false;
       if (res.summary && res.summary.success) {
+        if (res.scan) applyScan(res.scan);
         state.screen = 'uninstall';
         showToast(`已完成卸载（共移除 ${res.summary.uninstalled} 项），存档与配置已保留`);
       } else {
+        if (res.scan) {
+          state.scan = res.scan;
+          state.plan = null;
+        }
         state.progressError = (res.summary && res.summary.errorMessage) || '卸载失败，请查看日志。';
       }
     } catch (err) {

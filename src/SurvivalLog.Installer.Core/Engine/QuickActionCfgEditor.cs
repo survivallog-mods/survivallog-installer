@@ -8,7 +8,8 @@ namespace SurvivalLog.Installer.Core.Engine
 {
     public static class QuickActionCfgEditor
     {
-        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
+        private const string MigrationSectionHeader = "[迁移]";
+        private const string DefaultsV21Key = "DefaultsV21";
 
         public static Dictionary<string, int> ReadFiveKeys(string cfgPath)
         {
@@ -24,7 +25,7 @@ namespace SurvivalLog.Installer.Core.Engine
 
             if (!File.Exists(cfgPath))
             {
-                var minimal = new List<string>(QuickActionCfgKeys.Entries.Count + 4)
+                var minimal = new List<string>(QuickActionCfgKeys.Entries.Count + 7)
                 {
                     QuickActionCfgKeys.SectionHeader
                 };
@@ -36,8 +37,11 @@ namespace SurvivalLog.Installer.Core.Engine
                 minimal.Add(string.Empty);
                 minimal.Add("[其他]");
                 minimal.Add("Overrides = ");
+                minimal.Add(string.Empty);
+                minimal.Add(MigrationSectionHeader);
+                minimal.Add($"{DefaultsV21Key} = true");
 
-                WriteUtf8NoBomAtomic(cfgPath, string.Join(Environment.NewLine, minimal) + Environment.NewLine);
+                FileOps.WriteUtf8NoBomAtomic(cfgPath, string.Join(Environment.NewLine, minimal) + Environment.NewLine);
                 return;
             }
 
@@ -47,6 +51,9 @@ namespace SurvivalLog.Installer.Core.Engine
             var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var inSection = false;
             var sawSection = false;
+            var inMigration = false;
+            var sawMigration = false;
+            var wroteDefaultsV21 = false;
 
             using (var reader = new StringReader(raw))
             {
@@ -62,10 +69,26 @@ namespace SurvivalLog.Installer.Core.Engine
                             inSection = false;
                         }
 
+                        if (inMigration)
+                        {
+                            if (!wroteDefaultsV21)
+                            {
+                                InsertLineAtSectionEnd(output, $"{DefaultsV21Key} = true");
+                                wroteDefaultsV21 = true;
+                            }
+
+                            inMigration = false;
+                        }
+
                         if (string.Equals(trimmed, QuickActionCfgKeys.SectionHeader, StringComparison.Ordinal))
                         {
                             inSection = true;
                             sawSection = true;
+                        }
+                        else if (string.Equals(trimmed, MigrationSectionHeader, StringComparison.Ordinal))
+                        {
+                            inMigration = true;
+                            sawMigration = true;
                         }
 
                         output.Add(line);
@@ -78,6 +101,13 @@ namespace SurvivalLog.Installer.Core.Engine
                         continue;
                     }
 
+                    if (inMigration && !wroteDefaultsV21 && TryReplaceDefaultsV21(trimmed, out var migrationReplacement))
+                    {
+                        output.Add(migrationReplacement);
+                        wroteDefaultsV21 = true;
+                        continue;
+                    }
+
                     output.Add(line);
                 }
             }
@@ -85,6 +115,11 @@ namespace SurvivalLog.Installer.Core.Engine
             if (inSection)
             {
                 InsertMissingKeys(output, done, selectedSubs);
+            }
+
+            if (inMigration && !wroteDefaultsV21)
+            {
+                InsertLineAtSectionEnd(output, $"{DefaultsV21Key} = true");
             }
 
             if (!sawSection)
@@ -101,7 +136,55 @@ namespace SurvivalLog.Installer.Core.Engine
                 }
             }
 
-            WriteUtf8NoBomAtomic(cfgPath, string.Join(newLine, output) + newLine);
+            if (!sawMigration)
+            {
+                if (output.Count > 0 && output[output.Count - 1].Length > 0)
+                {
+                    output.Add(string.Empty);
+                }
+
+                output.Add(MigrationSectionHeader);
+                output.Add($"{DefaultsV21Key} = true");
+            }
+
+            FileOps.WriteUtf8NoBomAtomic(cfgPath, string.Join(newLine, output) + newLine);
+        }
+
+        private static bool TryReplaceDefaultsV21(string trimmed, out string replacement)
+        {
+            replacement = null;
+            if (trimmed.Length == 0 ||
+                trimmed.StartsWith("#", StringComparison.Ordinal) ||
+                trimmed.StartsWith(";", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var eqIndex = trimmed.IndexOf('=');
+            if (eqIndex <= 0)
+            {
+                return false;
+            }
+
+            var key = trimmed.Substring(0, eqIndex).Trim();
+            if (string.Equals(key, DefaultsV21Key, StringComparison.OrdinalIgnoreCase))
+            {
+                replacement = $"{DefaultsV21Key} = true";
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void InsertLineAtSectionEnd(List<string> output, string line)
+        {
+            var insertAt = output.Count;
+            while (insertAt > 0 && output[insertAt - 1].Trim().Length == 0)
+            {
+                insertAt--;
+            }
+
+            output.Insert(insertAt, line);
         }
 
         private static bool TryReplaceCategoryKey(
@@ -187,42 +270,6 @@ namespace SurvivalLog.Installer.Core.Engine
             }
 
             return Environment.NewLine;
-        }
-
-        private static void WriteUtf8NoBomAtomic(string path, string content)
-        {
-            var dir = Path.GetDirectoryName(Path.GetFullPath(path));
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var tmpPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(tmpPath, content, Utf8NoBom);
-                if (File.Exists(path))
-                {
-                    File.Replace(tmpPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
-                }
-                else
-                {
-                    File.Move(tmpPath, path);
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(tmpPath))
-                    {
-                        File.Delete(tmpPath);
-                    }
-                }
-                catch
-                {
-                }
-            }
         }
     }
 }

@@ -13,7 +13,6 @@ namespace SurvivalLog.Installer.Core.Engine
         public const string PendingJsonRelPath = @"BepInEx\ModCenter\pending.json";
 
         private const string DisabledTpSection = "[DisabledTp]";
-        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
         public static bool ClearDisabledMarker(string gameDir, string dllName)
         {
@@ -64,7 +63,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 return false;
             }
 
-            WriteUtf8NoBomAtomic(cfgPath, string.Join(newLine, output) + newLine);
+            FileOps.WriteUtf8NoBomAtomic(cfgPath, string.Join(newLine, output) + newLine);
             return true;
         }
 
@@ -154,7 +153,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 return 0;
             }
 
-            WriteUtf8NoBomAtomic(pendingPath, root.ToString(Formatting.Indented));
+            FileOps.WriteUtf8NoBomAtomic(pendingPath, root.ToString(Formatting.Indented));
             return removed;
         }
 
@@ -192,42 +191,6 @@ namespace SurvivalLog.Installer.Core.Engine
             }
 
             return Environment.NewLine;
-        }
-
-        private static void WriteUtf8NoBomAtomic(string path, string content)
-        {
-            var dir = Path.GetDirectoryName(Path.GetFullPath(path));
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var tmpPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(tmpPath, content, Utf8NoBom);
-                if (File.Exists(path))
-                {
-                    File.Replace(tmpPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
-                }
-                else
-                {
-                    File.Move(tmpPath, path);
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(tmpPath))
-                    {
-                        File.Delete(tmpPath);
-                    }
-                }
-                catch
-                {
-                }
-            }
         }
     }
 }

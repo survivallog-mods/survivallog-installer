@@ -144,6 +144,16 @@ try {
     if ($unityLibsEntries.Count -lt 70) {
         throw "Base 基座包内 BepInEx/unity-libs 文件数不足：$($unityLibsEntries.Count)（$baseZip）。"
     }
+    $bepCfgEntry = $baseArchive.Entries | Where-Object { $_.FullName.Replace('\', '/') -ieq 'BepInEx/config/BepInEx.cfg' } | Select-Object -First 1
+    if (-not $bepCfgEntry) {
+        throw "Base 基座包缺少 BepInEx/config/BepInEx.cfg（$baseZip）。"
+    }
+    $cfgReader = New-Object System.IO.StreamReader($bepCfgEntry.Open(), $utf8NoBom, $true)
+    try { $bepCfgText = $cfgReader.ReadToEnd() } finally { $cfgReader.Dispose() }
+    $diskMatch = [regex]::Match($bepCfgText, '(?sm)(^\[Logging\.Disk\]\r?\n.*?)(?=\r?\n\[|\z)')
+    if (-not $diskMatch.Success -or $diskMatch.Groups[1].Value -notmatch '(?im)^Enabled\s*=\s*true\b') {
+        throw "Base 基座包内 BepInEx/config/BepInEx.cfg 未启用 [Logging.Disk] Enabled = true（$baseZip）。"
+    }
 }
 finally {
     $baseArchive.Dispose()

@@ -4,16 +4,68 @@
     if (el) el.addEventListener(ev, fn);
   }
 
+  function normalizeDirForCompare(p) {
+    return String(p || '').trim().replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  }
+
+  function bindModGridEvents(ctx) {
+    const { state, render } = ctx;
+    document.querySelectorAll('input[data-mod]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const id = cb.dataset.mod;
+        if (cb.checked) state.selected.add(id);
+        else state.selected.delete(id);
+        delete state.conflictDecisions[id];
+        delete state.unselectedDecisions[id];
+        render();
+      });
+    });
+    document.querySelectorAll('input[data-qa-sub]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        state.qaSubs[cb.dataset.qaSub] = cb.checked;
+        state.qaSubModified = true;
+        render();
+      });
+    });
+    document.querySelectorAll('[data-qa-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.qaExpanded = !state.qaExpanded;
+        render();
+      });
+    });
+  }
+
   function bindScreenEvents(ctx) {
     const { state, render } = ctx;
+
+    async function ensureHomeDirScanned() {
+      const inputDir = state.gameDirInput.trim();
+      const scannedDir = (state.scan && state.scan.gameDir) || '';
+      if (normalizeDirForCompare(inputDir) !== normalizeDirForCompare(scannedDir)) {
+        return Boolean(await ctx.rescanDirectory(inputDir));
+      }
+      return true;
+    }
 
     on('btnRetryInit', 'click', ctx.boot);
     on('btnRescan', 'click', () => ctx.rescanDirectory());
     on('btnRescanProc', 'click', () => ctx.rescanDirectory());
     on('btnUninstRescan', 'click', () => ctx.rescanDirectory());
     on('btnBrowse', 'click', ctx.browseDirectory);
-    on('btnGoUninstall', 'click', () => { state.screen = 'uninstall'; render(); });
-    on('btnHomeNext', 'click', () => { state.screen = 'mode'; render(); });
+    on('btnGoUninstall', 'click', async () => {
+      if (!(await ensureHomeDirScanned())) return;
+      if (state.scan && state.scan.validGameDir) {
+        state.screen = 'uninstall';
+        render();
+      }
+    });
+    on('btnHomeNext', 'click', async () => {
+      if (!(await ensureHomeDirScanned())) return;
+      if (state.scan && state.scan.validGameDir && !state.scan.gameRunning) {
+        state.screen = 'mode';
+        render();
+      }
+    });
 
     const dirInput = document.getElementById('gameDirInput');
     if (dirInput) {
@@ -64,15 +116,31 @@
     });
     const searchEl = document.getElementById('catSearch');
     if (searchEl) {
-      searchEl.addEventListener('input', (e) => {
-        const pos = e.target.selectionStart;
-        state.searchQuery = e.target.value;
-        render();
-        const again = document.getElementById('catSearch');
-        if (again) {
-          again.focus();
-          again.setSelectionRange(pos, pos);
+      let isComposing = false;
+      const applySearchUpdate = (value) => {
+        state.searchQuery = value;
+        const grid = document.querySelector('.mod-grid');
+        if (grid && window.SLViewsSetup && typeof window.SLViewsSetup.renderModGridInner === 'function') {
+          grid.innerHTML = window.SLViewsSetup.renderModGridInner(state);
+          bindModGridEvents(ctx);
+        } else {
+          const pos = searchEl.selectionStart;
+          render();
+          const again = document.getElementById('catSearch');
+          if (again) {
+            again.focus();
+            again.setSelectionRange(pos, pos);
+          }
         }
+      };
+      searchEl.addEventListener('compositionstart', () => { isComposing = true; });
+      searchEl.addEventListener('compositionend', (e) => {
+        isComposing = false;
+        applySearchUpdate(e.target.value);
+      });
+      searchEl.addEventListener('input', (e) => {
+        if (e.isComposing || isComposing) return;
+        applySearchUpdate(e.target.value);
       });
     }
     on('btnCatAll', 'click', () => {
@@ -85,29 +153,7 @@
       state.catalog.items.filter((m) => m.category === cat.id).forEach((m) => state.selected.delete(m.id));
       render();
     });
-    document.querySelectorAll('input[data-mod]').forEach((cb) => {
-      cb.addEventListener('change', () => {
-        const id = cb.dataset.mod;
-        if (cb.checked) state.selected.add(id);
-        else state.selected.delete(id);
-        delete state.conflictDecisions[id];
-        delete state.unselectedDecisions[id];
-        render();
-      });
-    });
-    document.querySelectorAll('input[data-qa-sub]').forEach((cb) => {
-      cb.addEventListener('change', () => {
-        state.qaSubs[cb.dataset.qaSub] = cb.checked;
-        state.qaSubModified = true;
-        render();
-      });
-    });
-    document.querySelectorAll('[data-qa-toggle]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.qaExpanded = !state.qaExpanded;
-        render();
-      });
-    });
+    bindModGridEvents(ctx);
     on('btnCustomPrev', 'click', () => {
       if (state.catIndex > 0) {
         state.catIndex--;

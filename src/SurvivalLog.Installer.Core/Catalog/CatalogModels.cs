@@ -204,11 +204,11 @@ namespace SurvivalLog.Installer.Core.Catalog
                     throw new InvalidDataException("items contains a null entry.");
                 }
 
-                ValidateItem(item, itemIds);
+                ValidateItem(item, itemIds, doc.BaseVersion);
             }
         }
 
-        private static void ValidateItem(CatalogItem item, HashSet<string> itemIds)
+        private static void ValidateItem(CatalogItem item, HashSet<string> itemIds, string baseVersion)
         {
             Require(item.Id, "item.id");
             if (!itemIds.Add(item.Id))
@@ -242,6 +242,12 @@ namespace SurvivalLog.Installer.Core.Catalog
             else if (!ValidRiskLevels.Contains(item.RiskLevel))
             {
                 throw new InvalidDataException($"Invalid riskLevel '{item.RiskLevel}' for item '{item.Id}'.");
+            }
+
+            if (item.Format == "base" &&
+                !string.Equals(SemVer.Normalize(item.Version), SemVer.Normalize(baseVersion), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Base item '{item.Id}' version '{item.Version}' does not match baseVersion '{baseVersion}'.");
             }
 
             if (item.Format == "bepinex")
