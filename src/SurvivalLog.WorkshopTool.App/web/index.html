@@ -2,32 +2,59 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>生存日志 · 创意工坊 MOD 同步助手</title>
-  <style>
-    html, body {
-      margin: 0;
-      height: 100%;
-      background: #151822;
-      color: #eceae4;
-      font-family: "Microsoft YaHei UI", sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .box { text-align: center; opacity: 0.9; }
-    img { width: 64px; height: 64px; margin-bottom: 12px; }
-  </style>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="box">
-    <img src="app-icon.png" alt="" />
-    <div>生存日志 · 创意工坊 MOD 同步助手</div>
+  <div class="app-shell" role="application" aria-label="生存日志 创意工坊 MOD 同步助手">
+    <header class="win-topbar">
+      <img src="./app-icon.png" alt="" class="brand-logo" width="38" height="38" />
+      <div class="brand-meta">
+        <div class="brand-title">
+          <h1>生存日志 · 创意工坊 MOD 同步助手</h1>
+          <span class="chip chip-ver">v1.0.0</span>
+          <span class="chip chip-ws">AppID 4164790 · 内置基座</span>
+          <span class="chip chip-dev" id="devModeChip" hidden>开发模式</span>
+        </div>
+        <p class="brand-sub">内置 BepInEx 基座 · 自动扫描 Steam 创意工坊插件，一键安装、检测更新与无痕卸载</p>
+      </div>
+      <div class="top-env" id="topEnv"></div>
+    </header>
+
+    <div class="dir-strip" id="dirStrip"></div>
+
+    <main class="win-body" id="mainBody">
+      <div id="bannersSlot"></div>
+      <div id="offlineBannerSlot" aria-live="polite"></div>
+      <div id="toolbarSlot"></div>
+      <div id="cardsSlot" class="cards-slot" aria-live="polite"></div>
+    </main>
+
+    <footer class="win-actions" id="actionBar"></footer>
+
+    <div class="sig-footer">
+      <button type="button" class="sig-link" id="douyinBtn" aria-label="打开作者 Night 的抖音主页（新窗口）">
+        <span id="douyinIcon" aria-hidden="true"></span>
+        MOD 免费分享 · 请支持正版 ｜ 作者 Night · 抖音号 166660371（点击打开主页）
+      </button>
+    </div>
+
+    <div class="modal-scrim" id="modalScrim" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-head" id="modalHead"></div>
+        <div class="modal-body" id="modalBody"></div>
+        <div class="modal-foot" id="modalFoot"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
-  <script>
-    if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage({ id: 1, method: "uiReady", params: {} });
-    }
-  </script>
+
+  <script src="./icons.js"></script>
+  <script src="./rpc.js"></script>
+  <script src="./views.js"></script>
+  <script src="./modals.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
