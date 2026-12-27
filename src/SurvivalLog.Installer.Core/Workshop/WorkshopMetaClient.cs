@@ -45,6 +45,7 @@ namespace SurvivalLog.Installer.Core.Workshop
         private readonly Func<DateTime> _utcNowProvider;
         private readonly HttpClient _httpClient;
         private readonly object _cacheLock = new object();
+        private readonly SemaphoreSlim _fetchGate = new SemaphoreSlim(1, 1);
 
         static WorkshopMetaClient()
         {
@@ -71,7 +72,11 @@ namespace SurvivalLog.Installer.Core.Workshop
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgentHeader);
         }
 
-        public void Dispose() => _httpClient.Dispose();
+        public void Dispose()
+        {
+            _httpClient.Dispose();
+            _fetchGate.Dispose();
+        }
 
         public Dictionary<string, WorkshopMetaEntry> LoadCachedSnapshot()
         {
@@ -88,62 +93,71 @@ namespace SurvivalLog.Installer.Core.Workshop
             if (requestedIds.Count == 0)
                 return result;
 
-            Dictionary<string, WorkshopMetaEntry> cache;
-            lock (_cacheLock) cache = LoadCacheLocked();
-
-            var utcNow = ToUtc(_utcNowProvider());
-            var idsToFetchMeta = requestedIds
-                .Where(id => forceRefresh || !cache.TryGetValue(id, out var existing) || (utcNow - ToUtc(existing.FetchedAtUtc)) >= _cacheTtl)
-                .ToList();
-
-            var dirty = false;
-            for (var offset = 0; offset < idsToFetchMeta.Count; offset += MaxBatchSize)
+            await _fetchGate.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var batch = idsToFetchMeta.GetRange(offset, Math.Min(MaxBatchSize, idsToFetchMeta.Count - offset));
-                var (succeededAny, errorMessage) = await FetchMetadataBatchAsync(batch, cache, utcNow, ct).ConfigureAwait(false);
-                if (succeededAny) dirty = true;
-                if (errorMessage != null)
-                {
-                    result.Offline = true;
-                    result.ErrorMessage = errorMessage;
-                    break;
-                }
-            }
+                Dictionary<string, WorkshopMetaEntry> cache;
+                lock (_cacheLock) cache = LoadCacheLocked();
 
-            if (!result.Offline)
-            {
-                var coverTargets = requestedIds
-                    .Where(id => cache.TryGetValue(id, out var e) && !string.IsNullOrWhiteSpace(e.PreviewUrl) && !TryGetValidCoverPath(id, e.CoverFile, out _, out _))
-                    .Select(id => (Id: id, cache[id].PreviewUrl))
+                var utcNow = ToUtc(_utcNowProvider());
+                var idsToFetchMeta = requestedIds
+                    .Where(id => forceRefresh || !cache.TryGetValue(id, out var existing) || (utcNow - ToUtc(existing.FetchedAtUtc)) >= _cacheTtl)
                     .ToList();
 
-                if (coverTargets.Count > 0)
+                var updatedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (var offset = 0; offset < idsToFetchMeta.Count; offset += MaxBatchSize)
                 {
-                    using var gate = new SemaphoreSlim(MaxCoverConcurrency, MaxCoverConcurrency);
-                    var downloaded = await Task.WhenAll(coverTargets.Select(t => DownloadAndSaveCoverAsync(t.Id, t.PreviewUrl, gate, ct))).ConfigureAwait(false);
-                    lock (_cacheLock)
+                    ct.ThrowIfCancellationRequested();
+                    var batch = idsToFetchMeta.GetRange(offset, Math.Min(MaxBatchSize, idsToFetchMeta.Count - offset));
+                    var (batchUpdatedIds, errorMessage) = await FetchMetadataBatchAsync(batch, cache, utcNow, ct).ConfigureAwait(false);
+                    foreach (var id in batchUpdatedIds) updatedIds.Add(id);
+                    if (errorMessage != null)
                     {
+                        result.Offline = true;
+                        result.ErrorMessage = errorMessage;
+                        break;
+                    }
+                }
+
+                if (!result.Offline)
+                {
+                    var coverTargets = requestedIds
+                        .Where(id => cache.TryGetValue(id, out var e) && !string.IsNullOrWhiteSpace(e.PreviewUrl) && !TryGetValidCoverPath(id, e.CoverFile, out _, out _))
+                        .Select(id => (Id: id, cache[id].PreviewUrl))
+                        .ToList();
+
+                    if (coverTargets.Count > 0)
+                    {
+                        using var gate = new SemaphoreSlim(MaxCoverConcurrency, MaxCoverConcurrency);
+                        var downloaded = await Task.WhenAll(coverTargets.Select(t => DownloadAndSaveCoverAsync(t.Id, t.PreviewUrl, gate, ct))).ConfigureAwait(false);
                         for (var i = 0; i < coverTargets.Count; i++)
                         {
                             if (downloaded[i] != null && cache.TryGetValue(coverTargets[i].Id, out var e))
                             {
                                 e.CoverFile = downloaded[i];
-                                dirty = true;
+                                updatedIds.Add(coverTargets[i].Id);
                             }
                         }
                     }
                 }
-            }
 
-            lock (_cacheLock)
-            {
-                if (dirty) FileOps.WriteUtf8NoBomAtomic(_metaPath, JsonConvert.SerializeObject(cache, Formatting.Indented));
-                foreach (var id in requestedIds)
-                    if (cache.TryGetValue(id, out var entry)) result.Entries[id] = CloneEntry(entry);
-            }
+                lock (_cacheLock)
+                {
+                    if (updatedIds.Count > 0)
+                    {
+                        var merged = LoadCacheLocked();
+                        foreach (var id in updatedIds)
+                            if (cache.TryGetValue(id, out var updated)) merged[id] = updated;
+                        FileOps.WriteUtf8NoBomAtomic(_metaPath, JsonConvert.SerializeObject(merged, Formatting.Indented));
+                        cache = merged;
+                    }
+                    foreach (var id in requestedIds)
+                        if (cache.TryGetValue(id, out var entry)) result.Entries[id] = CloneEntry(entry);
+                }
 
-            return result;
+                return result;
+            }
+            finally { _fetchGate.Release(); }
         }
 
         public bool TryResolveCoverFile(string workshopId, out string fullPath, out string contentType)
@@ -170,12 +184,13 @@ namespace SurvivalLog.Installer.Core.Workshop
             return false;
         }
 
-        private async Task<(bool SucceededAny, string ErrorMessage)> FetchMetadataBatchAsync(
+        private async Task<(List<string> UpdatedIds, string ErrorMessage)> FetchMetadataBatchAsync(
             List<string> batch,
             Dictionary<string, WorkshopMetaEntry> cache,
             DateTime utcNow,
             CancellationToken ct)
         {
+            var updatedIds = new List<string>();
             var formFields = new List<KeyValuePair<string, string>>(batch.Count + 1)
             {
                 new KeyValuePair<string, string>("itemcount", batch.Count.ToString(CultureInfo.InvariantCulture))
@@ -188,27 +203,23 @@ namespace SurvivalLog.Installer.Core.Workshop
                 using var content = new FormUrlEncodedContent(formFields);
                 using var response = await _httpClient.PostAsync(DetailsApiUrl, content, ct).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
-                    return (false, $"Steam 元数据接口返回 HTTP {(int)response.StatusCode}。");
+                    return (updatedIds, $"Steam 元数据接口返回 HTTP {(int)response.StatusCode}。");
 
                 var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                var details = JObject.Parse(body)["response"]?["publishedfiledetails"] as JArray;
+                var details = (JObject.Parse(body)["response"] as JObject)?["publishedfiledetails"] as JArray;
                 if (details == null)
-                    return (false, "Steam 元数据接口返回格式无效。");
+                    return (updatedIds, "Steam 元数据接口返回格式无效。");
 
-                var updatedAny = false;
                 foreach (var item in details.OfType<JObject>())
                 {
-                    if (ParseLong(item["result"]) != 1)
-                        continue;
+                    if (ParseLong(item["result"]) != 1) continue;
+                    var id = SafeString(item["publishedfileid"]);
+                    if (!IsNumericWorkshopId(id)) continue;
 
-                    var id = item["publishedfileid"]?.Value<string>();
-                    if (!IsNumericWorkshopId(id))
-                        continue;
-
-                    var previewUrl = item["preview_url"]?.Value<string>() ?? string.Empty;
+                    var previewUrl = SafeString(item["preview_url"]) ?? string.Empty;
                     var tags = (item["tags"] as JArray)?
                         .OfType<JObject>()
-                        .Select(t => t["tag"]?.Value<string>())
+                        .Select(t => SafeString(t["tag"]))
                         .Where(t => !string.IsNullOrWhiteSpace(t))
                         .ToList() ?? new List<string>();
 
@@ -223,7 +234,7 @@ namespace SurvivalLog.Installer.Core.Workshop
                     cache[id] = new WorkshopMetaEntry
                     {
                         WorkshopId = id,
-                        Title = item["title"]?.Value<string>() ?? string.Empty,
+                        Title = SafeString(item["title"]) ?? string.Empty,
                         PreviewUrl = previewUrl,
                         TimeUpdated = ParseLong(item["time_updated"]),
                         FileSize = ParseLong(item["file_size"]),
@@ -231,15 +242,15 @@ namespace SurvivalLog.Installer.Core.Workshop
                         FetchedAtUtc = utcNow,
                         CoverFile = coverFile
                     };
-                    updatedAny = true;
+                    updatedIds.Add(id);
                 }
 
-                return (updatedAny, null);
+                return (updatedIds, null);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (OperationCanceledException) { return (false, "请求 Steam 元数据超时，已回退本地缓存。"); }
-            catch (HttpRequestException ex) { return (false, $"无法连接 Steam 元数据接口：{ex.Message}"); }
-            catch (JsonException ex) { return (false, $"Steam 元数据解析失败：{ex.Message}"); }
+            catch (OperationCanceledException) { return (updatedIds, "请求 Steam 元数据超时，已回退本地缓存。"); }
+            catch (HttpRequestException ex) { return (updatedIds, $"无法连接 Steam 元数据接口：{ex.Message}"); }
+            catch (JsonException ex) { return (updatedIds, $"Steam 元数据解析失败：{ex.Message}"); }
         }
 
         private async Task<string> DownloadAndSaveCoverAsync(string workshopId, string previewUrl, SemaphoreSlim gate, CancellationToken ct)
@@ -268,6 +279,7 @@ namespace SurvivalLog.Installer.Core.Workshop
                 if (contentLength.HasValue && (contentLength.Value <= 0 || contentLength.Value > MaxCoverBytes))
                     return null;
 
+                using var cancelReg = linkedCts.Token.Register(() => { try { response.Dispose(); } catch { } });
                 using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
                 using var mem = new MemoryStream();
                 var buffer = new byte[StreamBufferSize];
@@ -294,9 +306,14 @@ namespace SurvivalLog.Installer.Core.Workshop
                 RemoveStaleCoverExtensions(workshopId, ext);
                 return fileName;
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) when (ct.IsCancellationRequested)
+            {
+                ct.ThrowIfCancellationRequested();
+                return null;
+            }
             catch (Exception ex) when (ex is OperationCanceledException || ex is HttpRequestException ||
-                                       ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException) { return null; }
+                                       ex is IOException || ex is ObjectDisposedException ||
+                                       ex is UnauthorizedAccessException || ex is SecurityException) { return null; }
             finally { gate.Release(); }
         }
 
@@ -394,6 +411,9 @@ namespace SurvivalLog.Installer.Core.Workshop
 
         private static bool IsNumericWorkshopId(string value) =>
             !string.IsNullOrEmpty(value) && value.All(c => c >= '0' && c <= '9');
+
+        private static string SafeString(JToken token) =>
+            token != null && (token.Type == JTokenType.String || token.Type == JTokenType.Integer) ? token.ToString() : null;
 
         private static long ParseLong(JToken token) =>
             token == null || token.Type == JTokenType.Null ? 0L :

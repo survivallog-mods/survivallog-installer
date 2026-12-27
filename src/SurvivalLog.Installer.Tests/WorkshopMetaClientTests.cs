@@ -380,6 +380,150 @@ namespace SurvivalLog.Installer.Tests
             }
         }
 
+        [Fact]
+        public async Task FetchAndCacheAsync_ConcurrentDisjointCalls_PreserveBothEntriesInMetaJson()
+        {
+            var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+            var handler = new StubHttpMessageHandler(async (req, ct) =>
+            {
+                if (req.Method == HttpMethod.Post)
+                {
+                    var form = ParseFormUrlEncoded(await req.Content.ReadAsStringAsync().ConfigureAwait(false));
+                    var id = form["publishedfileids[0]"];
+                    await Task.Delay(50, ct).ConfigureAwait(false);
+                    var payload = new JObject
+                    {
+                        ["response"] = new JObject
+                        {
+                            ["publishedfiledetails"] = new JArray(new JObject
+                            {
+                                ["publishedfileid"] = id,
+                                ["result"] = 1,
+                                ["title"] = $"Concurrent {id}",
+                                ["preview_url"] = $"https://images.example.com/{id}.png"
+                            })
+                        }
+                    };
+                    return JsonResponse(payload);
+                }
+
+                return BytesResponse(pngBytes, "image/png");
+            });
+
+            using (var client = new WorkshopMetaClient(_tempDir, handler))
+            {
+                var taskA = client.FetchAndCacheAsync(new[] { "5001" }, false, CancellationToken.None);
+                var taskB = client.FetchAndCacheAsync(new[] { "5002" }, false, CancellationToken.None);
+                var results = await Task.WhenAll(taskA, taskB);
+
+                Assert.False(results[0].Offline);
+                Assert.False(results[1].Offline);
+
+                var snapshot = client.LoadCachedSnapshot();
+                Assert.Equal(2, snapshot.Count);
+                Assert.Equal("Concurrent 5001", snapshot["5001"].Title);
+                Assert.Equal("Concurrent 5002", snapshot["5002"].Title);
+
+                var diskJson = JObject.Parse(File.ReadAllText(Path.Combine(_tempDir, "meta.json"), Encoding.UTF8));
+                Assert.NotNull(diskJson["5001"]);
+                Assert.NotNull(diskJson["5002"]);
+            }
+        }
+
+        [Fact]
+        public async Task FetchAndCacheAsync_StalledCoverStreamIgnoringToken_AbortsViaResponseDispose()
+        {
+            var stalledStream = new StalledIgnoreTokenStream();
+            var handler = new StubHttpMessageHandler((req, ct) =>
+            {
+                if (req.Method == HttpMethod.Post)
+                {
+                    var payload = new JObject
+                    {
+                        ["response"] = new JObject
+                        {
+                            ["publishedfiledetails"] = new JArray(new JObject
+                            {
+                                ["publishedfileid"] = "6001",
+                                ["result"] = 1,
+                                ["title"] = "Stalled Cover Mod",
+                                ["preview_url"] = "https://images.example.com/6001.png"
+                            })
+                        }
+                    };
+                    return Task.FromResult(JsonResponse(payload));
+                }
+
+                var content = new StreamContent(stalledStream);
+                content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            });
+
+            using (var client = new WorkshopMetaClient(_tempDir, handler, timeout: TimeSpan.FromMilliseconds(200)))
+            {
+                var fetchTask = client.FetchAndCacheAsync(new[] { "6001" }, false, CancellationToken.None);
+                var completed = await Task.WhenAny(fetchTask, Task.Delay(TimeSpan.FromSeconds(3)));
+                Assert.Same(fetchTask, completed);
+
+                var result = await fetchTask;
+                Assert.False(result.Offline);
+                Assert.True(stalledStream.Disposed);
+                Assert.Equal("Stalled Cover Mod", result.Entries["6001"].Title);
+                Assert.Null(result.Entries["6001"].CoverFile);
+                Assert.False(client.TryResolveCoverFile("6001", out _, out _));
+            }
+        }
+
+        [Fact]
+        public async Task FetchAndCacheAsync_MalformedNonObjectResponse_MarksOfflineWithoutThrowing()
+        {
+            var handler = new StubHttpMessageHandler((req, ct) =>
+                Task.FromResult(JsonResponse(new JObject { ["response"] = "not-an-object" })));
+
+            using (var client = new WorkshopMetaClient(_tempDir, handler))
+            {
+                var result = await client.FetchAndCacheAsync(new[] { "7001" }, false, CancellationToken.None);
+                Assert.True(result.Offline);
+                Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+                Assert.Empty(result.Entries);
+            }
+        }
+
+        private sealed class StalledIgnoreTokenStream : Stream
+        {
+            private readonly TaskCompletionSource<int> _readTcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public bool Disposed { get; private set; }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            {
+                // Intentionally ignore cancellationToken to match net48 ConnectStream behavior.
+                return _readTcs.Task;
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override void Flush() => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            protected override void Dispose(bool disposing)
+            {
+                Disposed = true;
+                _readTcs.TrySetException(new ObjectDisposedException(nameof(StalledIgnoreTokenStream)));
+                base.Dispose(disposing);
+            }
+        }
+
         private static HttpResponseMessage JsonResponse(JObject payload)
         {
             return new HttpResponseMessage(HttpStatusCode.OK)
