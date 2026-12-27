@@ -341,6 +341,8 @@
       if (state.selectedIds.has(id)) state.selectedIds.delete(id);
       else state.selectedIds.add(id);
       updateSelectionVisuals();
+    } else if (act === 'previewCover') {
+      modals.openCoverPreview(item);
     } else if (act === 'inspect') {
       modals.openInspect(item);
     } else if (act === 'install') {
@@ -401,10 +403,10 @@
   cardsSlot.addEventListener('error', (e) => {
     const img = e.target;
     if (!img || img.tagName !== 'IMG' || !img.classList.contains('cover-img')) return;
-    const parent = img.parentElement;
-    if (!parent) return;
+    const mediaSlot = img.closest('.card-cover-media');
+    if (!mediaSlot) return;
     const offline = img.dataset.offline === '1';
-    parent.innerHTML = coverPlaceholderSvg(img.dataset.wid, img.dataset.title, offline)
+    mediaSlot.innerHTML = coverPlaceholderSvg(img.dataset.wid, img.dataset.title, offline)
       + (offline ? '<span class="cover-offline-tag">离线 · 仅本地信息</span>' : '');
   }, true);
 

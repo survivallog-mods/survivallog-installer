@@ -76,6 +76,8 @@ namespace SurvivalLog.Installer.Core.Workshop
         public string ReadmeText { get; set; }
         public long TotalSizeBytes { get; set; }
         public bool HasPatchers { get; set; }
+        public bool HasOfficialManifest { get; set; }
+        public bool HasCompanionOfficialMod { get; set; }
         public List<PlannedFileEntry> Files { get; set; } = new List<PlannedFileEntry>();
         public List<string> StrippedBaseFiles { get; set; } = new List<string>();
         public List<string> IgnoredFiles { get; set; } = new List<string>();
@@ -134,6 +136,8 @@ namespace SurvivalLog.Installer.Core.Workshop
         public string ContentFingerprint { get; set; }
         public DateTime? InstalledAtUtc { get; set; }
         public bool HasPatchers { get; set; }
+        public bool HasOfficialManifest { get; set; }
+        public bool HasCompanionOfficialMod { get; set; }
         public bool HasDisabledNotice { get; set; }
         public bool HasCover { get; set; }
         public string CoverVersionToken { get; set; }
@@ -162,6 +166,8 @@ namespace SurvivalLog.Installer.Core.Workshop
         public string Title { get; set; }
         public bool IsUpdate { get; set; }
         public bool HasPatchers { get; set; }
+        public bool HasOfficialManifest { get; set; }
+        public bool HasCompanionOfficialMod { get; set; }
         public List<PlannedFileEntry> Files { get; set; } = new List<PlannedFileEntry>();
         public List<string> StrippedBaseFiles { get; set; } = new List<string>();
         public List<WorkshopConflict> Conflicts { get; set; } = new List<WorkshopConflict>();

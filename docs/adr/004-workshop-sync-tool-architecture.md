@@ -29,7 +29,7 @@
 ## 影响
 
 - `SurvivalLog.WorkshopTool.App` 与 `SurvivalLog.Installer.App` 共享 `SurvivalLog.Installer.Core` 及 `cache\SurvivalLog.Base.zip`，两者对 `BepInEx\.sl_base_version` 与 `BepInEx.cfg` 的读写契约必须保持一致，禁止各自修改基座目录结构。
-- 工坊部署引擎必须坚持 **`BepInEx/plugins/`、`BepInEx/patchers/`、`BepInEx/config/` 三子树写权限白名单**（禁止向游戏根目录、`dotnet/`、`BepInEx/core/`、`BepInEx/unity-libs/`、`BepInEx/config/BepInEx.cfg` 与台账文件写入），并对同路径（含 `.disabled`）、异路径同名 DLL 及同批次互撞强制弹窗确认，采用条目级原子决策，禁止静默覆盖；卸载与清理残留前必须校验台账 `sha256`，检测到被 `ModCenter` 或外部替换时弹窗确认，禁止静默删除。
+- 工坊部署引擎必须坚持 **`BepInEx/plugins/`、`BepInEx/patchers/`、`BepInEx/config/` 以及经校验含 `mod.json` 且不含可执行脚本/二进制的伴随资源目录 `Mods/<subDir>/` 写权限白名单**（禁止向游戏根目录、`dotnet/`、`BepInEx/core/`、`BepInEx/unity-libs/`、`BepInEx/config/BepInEx.cfg` 与台账文件写入），并对同路径（含 `.disabled`）、异路径同名 DLL 及同批次互撞强制弹窗确认，采用条目级原子决策，禁止静默覆盖；卸载与清理残留前必须校验台账 `sha256`，检测到被 `ModCenter` 或外部替换时弹窗确认，禁止静默删除。
 - 封面图片必须经宿主下载并验证 MIME/大小后通过 `https://app.local/cover/<id>` 供给 WebView2，禁止放开 WebView2 外域网络直连或外域导航。
 - 将来若要扩展 `.rar`/`.7z` 自动解压，仅需在 `WorkshopArchiveClassifier` 与 `WorkshopSyncEngine` 背后替换/扩展归档读取接口，不改动台账与 UI 协议。
 

@@ -12,6 +12,7 @@ namespace SurvivalLog.Installer.Core.Workshop
     {
         internal const string PluginsPrefix = "BepInEx/plugins/";
         internal const string PatchersPrefix = "BepInEx/patchers/";
+        internal const string ModsPrefix = "Mods/";
         internal const string DisabledSuffix = ".disabled";
 
         internal static (bool Exists, bool IsModified, bool IsDisabledCopy, string ActualRelPath, string ActualSha256)
@@ -142,16 +143,20 @@ namespace SurvivalLog.Installer.Core.Workshop
 
             var normalized = WorkshopLedger.NormalizeRelPath(relPath);
             return normalized.StartsWith(PluginsPrefix, StringComparison.OrdinalIgnoreCase) ||
-                   normalized.StartsWith(PatchersPrefix, StringComparison.OrdinalIgnoreCase);
+                   normalized.StartsWith(PatchersPrefix, StringComparison.OrdinalIgnoreCase) ||
+                   normalized.StartsWith(ModsPrefix, StringComparison.OrdinalIgnoreCase);
         }
 
         internal static void PruneEmptyParentDirs(string gameDir, string deletedFileFullPath)
         {
             var pluginsRoot = Path.GetFullPath(Path.Combine(gameDir, "BepInEx", "plugins"));
             var patchersRoot = Path.GetFullPath(Path.Combine(gameDir, "BepInEx", "patchers"));
+            var modsRoot = Path.GetFullPath(Path.Combine(gameDir, "Mods"));
             var root = FileOps.IsPathUnderDirectory(pluginsRoot, deletedFileFullPath)
                 ? pluginsRoot
-                : (FileOps.IsPathUnderDirectory(patchersRoot, deletedFileFullPath) ? patchersRoot : null);
+                : (FileOps.IsPathUnderDirectory(patchersRoot, deletedFileFullPath)
+                    ? patchersRoot
+                    : (FileOps.IsPathUnderDirectory(modsRoot, deletedFileFullPath) ? modsRoot : null));
             if (root == null)
             {
                 return;

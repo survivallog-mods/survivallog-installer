@@ -770,6 +770,49 @@ namespace SurvivalLog.Installer.Tests
             Assert.Empty(WorkshopLedger.Load(_gameDir).Entries);
         }
 
+        [Fact]
+        public void ExecuteSyncAndUninstall_HybridWithCompanionModsFolder_InstallsAndCleansModsSubdirLeavingModsRootIntact()
+        {
+            CreateBepInExDirectoryWorkshopItem("700001", new Dictionary<string, byte[]>
+            {
+                ["BepInEx/plugins/HusbandryMod.dll"] = PeStubV1,
+                ["Mods/local.survlog.husbandry.model/mod.json"] = Utf8NoBom.GetBytes("{\"id\":\"local.survlog.husbandry.model\"}"),
+                ["Mods/local.survlog.husbandry.model/models/sheep.glb"] = new byte[] { 0x67, 0x6C, 0x54, 0x46 },
+                ["Install.bat"] = Utf8NoBom.GetBytes("@echo off\r\n")
+            });
+
+            var scan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            var item = Assert.Single(scan.Items);
+            Assert.Equal(WorkshopItemKind.BepInExDirectory, item.Kind);
+            Assert.True(item.HasCompanionOfficialMod);
+            Assert.False(item.HasOfficialManifest);
+
+            var plan = WorkshopScanner.PreviewSync(scan, includeBase: false, new[] { "700001" });
+            Assert.True(plan.Items.Single().HasCompanionOfficialMod);
+            var syncSummary = WorkshopSyncEngine.ExecuteSync(
+                null, scan, plan, new WorkshopSyncOptions { SkipProcessCheckForTest = true });
+
+            Assert.True(syncSummary.Success, syncSummary.ErrorMessage);
+            Assert.Equal(1, syncSummary.InstalledCount);
+            Assert.True(File.Exists(FullGamePath("BepInEx/plugins/HusbandryMod.dll")));
+            Assert.True(File.Exists(FullGamePath("Mods/local.survlog.husbandry.model/mod.json")));
+            Assert.True(File.Exists(FullGamePath("Mods/local.survlog.husbandry.model/models/sheep.glb")));
+            Assert.False(File.Exists(FullGamePath("Install.bat")));
+
+            var uninstallScan = WorkshopScanner.Scan(_gameDir, new[] { _steamLibDir }, isRunningOverride: _ => false);
+            Assert.Equal(WorkshopItemStatus.Installed, Assert.Single(uninstallScan.Items).Status);
+            var uninstallPlan = WorkshopScanner.PreviewUninstall(uninstallScan, new[] { "700001" });
+            var uninstallSummary = WorkshopSyncEngine.ExecuteUninstall(
+                uninstallScan, uninstallPlan, new WorkshopUninstallOptions { SkipProcessCheckForTest = true });
+
+            Assert.True(uninstallSummary.Success, uninstallSummary.ErrorMessage);
+            Assert.Equal(1, uninstallSummary.UninstalledCount);
+            Assert.False(File.Exists(FullGamePath("BepInEx/plugins/HusbandryMod.dll")));
+            Assert.False(Directory.Exists(FullGamePath("Mods/local.survlog.husbandry.model")));
+            Assert.True(Directory.Exists(FullGamePath("Mods")));
+            Assert.Empty(WorkshopLedger.Load(_gameDir).Entries);
+        }
+
         private void PrepareBasePayload()
         {
             var baseZipPath = Path.Combine(_payloadDir, "base", "SurvivalLog.Base.zip");

@@ -169,6 +169,8 @@ namespace SurvivalLog.Installer.Core.Workshop
                 AcfTimeUpdated = candidate.AcfItem?.TimeUpdated ?? 0,
                 ContentFingerprint = WorkshopLedger.ComputeDirectoryContentFingerprint(candidate.ItemDir, warnings),
                 HasPatchers = cls.HasPatchers,
+                HasOfficialManifest = cls.HasOfficialManifest,
+                HasCompanionOfficialMod = cls.HasCompanionOfficialMod,
                 Files = cls.Files ?? new List<PlannedFileEntry>(),
                 StrippedBaseFiles = cls.StrippedBaseFiles ?? new List<string>(),
                 IgnoredFiles = cls.IgnoredFiles ?? new List<string>()
@@ -252,6 +254,7 @@ namespace SurvivalLog.Installer.Core.Workshop
             var itemPlan = new WorkshopSyncItemPlan
             {
                 WorkshopId = item.WorkshopId, Title = item.Title, IsUpdate = xLedger != null, HasPatchers = item.HasPatchers,
+                HasOfficialManifest = item.HasOfficialManifest, HasCompanionOfficialMod = item.HasCompanionOfficialMod,
                 Files = (item.Files ?? new List<PlannedFileEntry>()).ToList(),
                 StrippedBaseFiles = (item.StrippedBaseFiles ?? new List<string>()).ToList()
             };

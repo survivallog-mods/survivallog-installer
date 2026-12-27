@@ -28,7 +28,15 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  const RISKY_FILE_EXT_RE = /\.(bat|cmd|ps1|psm1|exe|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|com|scr|pif|reg|lnk|sh)$/i;
+  const OFFICIAL_ROOT_ASSET_RE = /^(mod\.json|(data|models|icons|textures|audio|sounds|localization|locales|meshes|prefabs)\/)/i;
   const canSelectForSync = (item) => item.status === 'NotInstalled' || item.status === 'UpdateAvailable';
+  const isHybridItem = (item) => Boolean(item && item.status !== 'Official' && (item.hasCompanionOfficialMod || item.hasOfficialManifest));
+  const isPureBepInExItem = (item) => Boolean(item && !isHybridItem(item) && (item.kind === 'BepInExZip' || item.kind === 'BepInExDirectory' || item.kind === 'LooseDll'));
+  const isRiskyScriptOrExecutable = (relPath) => RISKY_FILE_EXT_RE.test(String(relPath || '').trim());
+  const isNativeOfficialRootAsset = (item, relPath) => Boolean(item && item.hasOfficialManifest && item.status !== 'Official' && OFFICIAL_ROOT_ASSET_RE.test(String(relPath || '').replace(/\\/g, '/').trim()));
+  const getBlockedRiskFiles = (item) => (Array.isArray(item && item.ignoredFiles) ? item.ignoredFiles : []).filter(isRiskyScriptOrExecutable);
+  const getRiskyPlannedFiles = (item) => (Array.isArray(item && item.files) ? item.files : []).filter((f) => isRiskyScriptOrExecutable(f && (f.targetRelPath || f.sourceEntryName)));
   const getDisplayTitle = (item) => item.title || item.fallbackTitle || item.workshopId || '未命名条目';
 
   function getCoverUrl(item) {
@@ -63,6 +71,8 @@
       return '检测到压缩包内夹带了基座文件；同步时会自动剥离保护现有 BepInEx 基座。';
     }
     if (item.hasPatchers) return '包含底层 patchers 补丁文件，拥有较高权限，安装前会再次提示风险。';
+    if (item.hasCompanionOfficialMod) return '双轨混合 MOD：将一并同步 BepInEx 插件与配套 Mods/ 模型资源包，卸载时一起无痕清理。';
+    if (item.hasOfficialManifest) return '双轨混合 MOD：官方资源由游戏直读，安装仅同步其中的 BepInEx 插件与配套资源。';
     return '已识别为合法 BepInEx 插件，安装后将自动登记至本地台账便于更新与卸载。';
   }
 
@@ -87,10 +97,24 @@
       UpdateAvailable: '<span class="status-badge st-update">工坊有更新</span>',
       Installed: `<span class="status-badge st-installed">${ICONS.check} 已安装</span>`,
       Orphaned: '<span class="status-badge st-orphan">已取关 · 有残留</span>',
-      Official: '<span class="status-badge st-official">官方格式 · 免搬运</span>',
       Unsupported: '<span class="status-badge st-unsupported">需手动处理</span>'
     };
     return map[status] || '';
+  }
+
+  function coverBottomBadgesHtml(item) {
+    const badges = [];
+    if (item.status === 'Official') badges.push(`<span class="official-badge">${ICONS.shieldSm} 官方格式 · 免搬运</span>`);
+    else if (isHybridItem(item)) badges.push(`<span class="hybrid-badge">${ICONS.layers} 官方+插件混合</span>`);
+    else if (isPureBepInExItem(item)) badges.push(`<span class="bepinex-badge">${ICONS.plug} BepInEx 插件</span>`);
+    const blockedRiskCount = getBlockedRiskFiles(item).length;
+    const riskyPlannedCount = getRiskyPlannedFiles(item).length;
+    if (item.hasPatchers || riskyPlannedCount > 0) {
+      badges.push(`<span class="risk-corner-badge risk-high">${ICONS.alertSm} 含高风险文件</span>`);
+    } else if (blockedRiskCount > 0) {
+      badges.push(`<span class="risk-corner-badge risk-warn">${ICONS.alertSm} 含风险脚本</span>`);
+    }
+    return badges.length > 0 ? `<div class="cover-bottom-badges">${badges.join('')}</div>` : '';
   }
 
   function renderTopEnv(state) {
@@ -191,8 +215,14 @@
   function renderCoverMedia(item, offline) {
     const title = getDisplayTitle(item);
     const coverUrl = getCoverUrl(item);
+    const idAttr = esc(item.workshopId);
     if (coverUrl) {
-      return `<img class="cover-img" src="${esc(coverUrl)}" data-wid="${esc(item.workshopId)}" data-title="${esc(title)}" data-offline="${offline ? '1' : '0'}" alt="" loading="lazy" />`;
+      const safeUrl = esc(coverUrl);
+      return `<button type="button" class="cover-preview-btn" data-act="previewCover" data-id="${idAttr}" aria-label="放大预览封面：${esc(title)}" title="点击放大预览封面">
+        <img class="cover-bg" src="${safeUrl}" alt="" aria-hidden="true" loading="lazy" />
+        <img class="cover-img" src="${safeUrl}" data-wid="${idAttr}" data-title="${esc(title)}" data-offline="${offline ? '1' : '0'}" alt="${esc(title)} 封面" loading="lazy" />
+        <span class="cover-zoom-hint" aria-hidden="true">${ICONS.zoomIn} 放大预览</span>
+      </button>`;
     }
     return coverPlaceholderSvg(item.workshopId, title, offline) + (offline ? '<span class="cover-offline-tag">离线 · 仅本地信息</span>' : '');
   }
@@ -206,11 +236,16 @@
     const timeVal = item.acfTimeUpdated > 0 ? formatTime(item.acfTimeUpdated) : formatTime(item.installedAtUtc);
     const idAttr = esc(item.workshopId);
 
+    const blockedRiskFiles = getBlockedRiskFiles(item);
     let pills = `<span class="pill">${esc(getKindLabel(item))}</span>`;
     if (Array.isArray(item.strippedBaseFiles) && item.strippedBaseFiles.length > 0) pills += '<span class="pill pill-safe">基座保护已开启</span>';
-    if (item.hasPatchers) pills += '<span class="pill pill-danger">含底层补丁 patchers</span>';
+    if (item.hasPatchers) pills += `<span class="pill pill-danger">${ICONS.alertSm} 风险 · 含底层补丁 patchers</span>`;
+    if (blockedRiskFiles.length > 0) pills += `<span class="pill pill-warn">${ICONS.alertSm} 含风险脚本 · 已拦截 (${blockedRiskFiles.length})</span>`;
     if (item.hasDisabledNotice) pills += '<span class="pill pill-warn">游戏内已停用 .disabled</span>';
     if (item.status === 'Official') pills += '<span class="pill pill-official">Steam 原生加载</span>';
+    else if (item.hasCompanionOfficialMod) pills += `<span class="pill pill-hybrid">${ICONS.layers} 双轨混合 · 插件 + 配套 Mods/</span>`;
+    else if (item.hasOfficialManifest) pills += `<span class="pill pill-hybrid">${ICONS.layers} 双轨混合 · 仅同步插件</span>`;
+    else if (isPureBepInExItem(item)) pills += `<span class="pill pill-bepinex">${ICONS.plug} BepInEx 插件</span>`;
 
     let primaryBtn = '';
     if (item.status === 'NotInstalled') primaryBtn = `<button type="button" class="btn btn-primary btn-sm" data-act="install" data-id="${idAttr}" ${dis}>${ICONS.download} 安装</button>`;
@@ -226,6 +261,7 @@
           <div class="card-cover-media">${renderCoverMedia(item, state.offline)}</div>
           ${selectable ? `<button type="button" class="cover-check" data-act="toggle" data-id="${idAttr}" aria-label="${selected ? '取消勾选' : '勾选'} ${esc(title)}" aria-pressed="${selected}">${selected ? ICONS.check : ''}</button>` : ''}
           ${statusBadgeHtml(item.status)}
+          ${coverBottomBadgesHtml(item)}
         </div>
         <div class="card-body">
           <div class="card-title" title="${esc(title)}">${esc(title)}</div>
@@ -327,7 +363,8 @@
   }
 
   window.WSViews = {
-    formatBytes, formatTime, canSelectForSync, getDisplayTitle, getKindLabel, filterItems,
+    formatBytes, formatTime, canSelectForSync, isHybridItem, isPureBepInExItem, isRiskyScriptOrExecutable, isNativeOfficialRootAsset,
+    getBlockedRiskFiles, getRiskyPlannedFiles, getDisplayTitle, getCoverUrl, getKindLabel, filterItems,
     renderTopEnv, renderDirStrip, renderOfflineBanner, renderBanners, renderToolbar,
     renderCardsSlot, renderActionBar, patchCardMeta
   };

@@ -68,7 +68,12 @@ namespace SurvivalLog.Installer.Tests
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/.sl_workshop_ledger.json"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("BepInEx/LogOutput.log"));
             Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("winhttp.dll"));
-            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/MyMod/mod.json"));
+            Assert.True(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/MyMod/mod.json"));
+            Assert.True(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/MyMod/models/pig.glb"));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/loose.txt"));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/MyMod/evil.dll"));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/MyMod/Install.bat"));
+            Assert.False(WorkshopArchiveClassifier.IsAllowedWorkshopTargetPath("Mods/MyMod/Install.ps1"));
         }
 
         [Fact]
@@ -427,6 +432,60 @@ namespace SurvivalLog.Installer.Tests
                 Assert.Equal(WorkshopItemKind.Unsupported, badResult.Kind);
                 Assert.Equal(UnsupportedReason.UnsafePath, badResult.UnsupportedReason);
             }
+        }
+
+        [Fact]
+        public void Classify_HybridOfficialAndBepInExDir_DeploysPluginOnlyAndReadsFlexibleReadme()
+        {
+            var dir = CreateItemDir("hybrid_futuretech");
+            File.WriteAllText(Path.Combine(dir, "mod.json"), "{\"id\":\"local.sltfuturetech\",\"version\":\"1.25.0\"}", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(dir, "README_安装说明.txt"), "未来科技安装说明：需前置 SLTweaksCore。", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(dir, "其他说明.txt"), "次要文本", Encoding.UTF8);
+            WriteBytes(Path.Combine(dir, "models", "solar.glb"), new byte[] { 1, 2, 3, 4 });
+            WriteBytes(Path.Combine(dir, "BepInEx", "plugins", "SLTFutureTech", "SLTFutureTech.dll"), FakePeBytes);
+            WriteBytes(Path.Combine(dir, "BepInEx", "plugins", "SLTFutureTech", "assets", "icon.png"), new byte[] { 9, 8, 7 });
+
+            var result = WorkshopArchiveClassifier.Classify(dir, "3859465118");
+
+            Assert.Equal(WorkshopItemKind.BepInExDirectory, result.Kind);
+            Assert.True(result.HasOfficialManifest);
+            Assert.Equal("local.sltfuturetech", result.FallbackTitle);
+            Assert.Contains("SLTweaksCore", result.ReadmeText);
+            Assert.Equal(2, result.Files.Count);
+            Assert.Contains(result.Files, f => f.TargetRelPath == "BepInEx/plugins/SLTFutureTech/SLTFutureTech.dll");
+            Assert.Contains(result.Files, f => f.TargetRelPath == "BepInEx/plugins/SLTFutureTech/assets/icon.png");
+            Assert.DoesNotContain(result.Files, f => f.TargetRelPath.IndexOf("mod.json", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.DoesNotContain(result.Files, f => f.TargetRelPath.IndexOf("solar.glb", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.Contains("mod.json", result.IgnoredFiles);
+            Assert.Contains("models/solar.glb", result.IgnoredFiles);
+        }
+
+        [Fact]
+        public void Classify_HybridBepInExAndCompanionModsDir_DeploysBothAndIgnoresScriptsAndUnsignedModsFolder()
+        {
+            var dir = CreateItemDir("hybrid_husbandry");
+            File.WriteAllText(Path.Combine(dir, "Install.bat"), "@echo off", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(dir, "Install.ps1"), "Write-Host hi", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(dir, "README.txt"), "猪羊养殖说明", Encoding.UTF8);
+            WriteBytes(Path.Combine(dir, "BepInEx", "plugins", "HusbandryMod.dll"), FakePeBytes);
+            WriteBytes(Path.Combine(dir, "Mods", "local.survlog.husbandry.model", "mod.json"), Encoding.UTF8.GetBytes("{\"id\":\"local.survlog.husbandry.model\"}"));
+            WriteBytes(Path.Combine(dir, "Mods", "local.survlog.husbandry.model", "models", "pig.glb"), new byte[] { 1, 2, 3 });
+            WriteBytes(Path.Combine(dir, "Mods", "local.survlog.husbandry.model", "bad.bat"), new byte[] { 4, 5 });
+            WriteBytes(Path.Combine(dir, "Mods", "NoManifestFolder", "junk.txt"), new byte[] { 6, 7 });
+
+            var result = WorkshopArchiveClassifier.Classify(dir, "3859746810");
+
+            Assert.Equal(WorkshopItemKind.BepInExDirectory, result.Kind);
+            Assert.False(result.HasOfficialManifest);
+            Assert.True(result.HasCompanionOfficialMod);
+            Assert.Equal(3, result.Files.Count);
+            Assert.Contains(result.Files, f => f.TargetRelPath == "BepInEx/plugins/HusbandryMod.dll");
+            Assert.Contains(result.Files, f => f.TargetRelPath == "Mods/local.survlog.husbandry.model/mod.json");
+            Assert.Contains(result.Files, f => f.TargetRelPath == "Mods/local.survlog.husbandry.model/models/pig.glb");
+            Assert.Contains("Install.bat", result.IgnoredFiles);
+            Assert.Contains("Install.ps1", result.IgnoredFiles);
+            Assert.Contains("Mods/local.survlog.husbandry.model/bad.bat", result.IgnoredFiles);
+            Assert.Contains("Mods/NoManifestFolder/junk.txt", result.IgnoredFiles);
         }
 
         private string CreateItemDir(string name)

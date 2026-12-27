@@ -2,7 +2,10 @@
   'use strict';
 
   const { esc, ICONS } = window.WSIcons;
-  const { formatBytes, formatTime, getDisplayTitle, getKindLabel } = window.WSViews;
+  const {
+    formatBytes, formatTime, isHybridItem, isPureBepInExItem, isRiskyScriptOrExecutable, isNativeOfficialRootAsset,
+    getBlockedRiskFiles, getDisplayTitle, getCoverUrl, getKindLabel
+  } = window.WSViews;
 
   const CONFLICT_LABELS = {
     SamePathExisting: '目标路径已存在文件',
@@ -36,11 +39,12 @@
       if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
     }
 
-    function setModal(iconHtml, titleText, bodyHtml, footHtml, allowClose = true) {
+    function setModal(iconHtml, titleText, bodyHtml, footHtml, allowClose = true, extraCardClass = '') {
       if (!isOpen) {
         returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setBackgroundInert(true);
       }
+      cardEl.className = extraCardClass ? `modal-card ${extraCardClass}` : 'modal-card';
       const xBtnHtml = allowClose && !locked
         ? `<button type="button" class="btn btn-icon btn-close" id="modalCloseX" aria-label="关闭弹窗">${ICONS.close}</button>` : '';
       headEl.innerHTML = `<span class="modal-head-icon">${iconHtml}</span><h2 id="modalTitle">${esc(titleText)}</h2>${xBtnHtml}`;
@@ -59,6 +63,7 @@
       seq++; activeMode = null; isOpen = false;
       scrim.classList.remove('open');
       scrim.setAttribute('aria-hidden', 'true');
+      cardEl.className = 'modal-card';
       headEl.innerHTML = ''; bodyEl.innerHTML = ''; footEl.innerHTML = '';
       setBackgroundInert(false);
       const prev = returnFocusEl;
@@ -131,6 +136,51 @@
       }
     }
 
+    function openCoverPreview(item) {
+      if (locked) return;
+      const coverUrl = getCoverUrl(item);
+      if (!coverUrl) return;
+      activeMode = 'cover';
+      const title = getDisplayTitle(item);
+      setModal(
+        `<span style="color:var(--workshop)">${ICONS.zoomIn}</span>`,
+        title,
+        `<div class="lightbox-stage" id="lbStage">
+           <img class="lightbox-img" id="lbImg" src="${esc(coverUrl)}" alt="${esc(title)} 封面大图" />
+         </div>`,
+        `<span class="lightbox-meta" id="lbMeta">工坊 ID <code>${esc(item.workshopId)}</code></span>
+         <div class="spacer"></div>
+         <button type="button" class="btn btn-sm" id="lbZoomToggle">${ICONS.zoomIn} 1:1 原图</button>
+         <button type="button" class="btn btn-sm" id="lbOpenSteam">${ICONS.ext} 工坊主页</button>
+         <button type="button" class="btn btn-primary btn-sm" id="mClose">关闭</button>`,
+        true,
+        'modal-lightbox'
+      );
+      const stage = document.getElementById('lbStage');
+      const img = document.getElementById('lbImg');
+      const meta = document.getElementById('lbMeta');
+      const zoomBtn = document.getElementById('lbZoomToggle');
+      let zoomed = false;
+      function toggleZoom() {
+        zoomed = !zoomed;
+        stage.classList.toggle('zoomed', zoomed);
+        zoomBtn.innerHTML = zoomed ? `${ICONS.zoomOut} 适应窗口` : `${ICONS.zoomIn} 1:1 原图`;
+      }
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          meta.innerHTML = `工坊 ID <code>${esc(item.workshopId)}</code> · ${img.naturalWidth} × ${img.naturalHeight}`;
+        }
+      };
+      img.onerror = () => {
+        stage.innerHTML = '<div class="empty-state" style="border:none;padding:32px;"><p>封面图片暂时无法加载，请点击「重新扫描工坊」刷新缓存。</p></div>';
+        zoomBtn.disabled = true;
+      };
+      img.onclick = toggleZoom;
+      zoomBtn.onclick = toggleZoom;
+      document.getElementById('lbOpenSteam').onclick = () => rpc.openPath('workshopItemPage', item.workshopId).catch((e) => onShowToast(e.message));
+      document.getElementById('mClose').onclick = close;
+    }
+
     function openInspectBase(baseState, bundledBaseVersion, baseMissingParts) {
       if (locked) return;
       activeMode = 'inspect';
@@ -157,17 +207,35 @@
     function openInspect(item) {
       if (locked) return;
       activeMode = 'inspect';
+      const blockedRiskFiles = getBlockedRiskFiles(item);
       const rows = (Array.isArray(item.files) ? item.files : []).map((f) => {
-        const tagCls = f.isConfig ? 'ft-skip-base' : 'ft-install';
-        const tagText = f.isConfig ? '配置保护' : '写入';
-        return `<div class="file-row"><span class="file-path">${esc(f.targetRelPath || f.sourceEntryName)}</span><span class="file-tag ${tagCls}">${tagText}</span></div>`;
+        const pathText = f.targetRelPath || f.sourceEntryName;
+        const riskyWrite = isRiskyScriptOrExecutable(pathText);
+        const tagCls = riskyWrite ? 'ft-risk-danger' : (f.isConfig ? 'ft-skip-base' : 'ft-install');
+        const tagHtml = riskyWrite ? `${ICONS.alertSm} 脚本/程序风险` : (f.isConfig ? '配置保护' : '写入');
+        return `<div class="file-row"><span class="file-path">${esc(pathText)}</span><span class="file-tag ${tagCls}">${tagHtml}</span></div>`;
       });
       (item.strippedBaseFiles || []).forEach((p) => rows.push(`<div class="file-row"><span class="file-path">${esc(p)}</span><span class="file-tag ft-skip-base">基座保护已剥离</span></div>`));
-      (item.ignoredFiles || []).forEach((p) => rows.push(`<div class="file-row"><span class="file-path">${esc(p)}</span><span class="file-tag ft-muted">已忽略</span></div>`));
+      (item.ignoredFiles || []).forEach((p) => {
+        const risky = isRiskyScriptOrExecutable(p);
+        const nativeAsset = !risky && isNativeOfficialRootAsset(item, p);
+        const tagCls = risky ? 'ft-risk' : (nativeAsset ? 'ft-skip-base' : 'ft-muted');
+        const tagHtml = risky ? `${ICONS.alertSm} 风险 · 已拦截` : (nativeAsset ? '游戏直读 · 免复制' : '已忽略');
+        rows.push(`<div class="file-row"><span class="file-path">${esc(p)}</span><span class="file-tag ${tagCls}">${tagHtml}</span></div>`);
+      });
       if (item.status === 'Orphaned' || (rows.length === 0 && Array.isArray(item.ledgerFiles) && item.ledgerFiles.length > 0)) {
         const tagCls = item.status === 'Orphaned' ? 'ft-delete' : 'ft-install';
         const tagText = item.status === 'Orphaned' ? '残留' : '已托管';
         (item.ledgerFiles || []).forEach((p) => rows.push(`<div class="file-row"><span class="file-path">${esc(p)}</span><span class="file-tag ${tagCls}">${tagText}</span></div>`));
+      }
+      const riskPreview = blockedRiskFiles.slice(0, 4).map((p) => `<code>${esc(p)}</code>`).join('、')
+        + (blockedRiskFiles.length > 4 ? ` 等 ${blockedRiskFiles.length} 个` : '');
+      const riskBoxes = [];
+      if (item.hasPatchers) {
+        riskBoxes.push(`<div class="modal-risk-box modal-danger-box"><div class="risk-head">${ICONS.alert} 高风险提醒：包含底层 patchers 补丁</div><div class="risk-item-detail">此条目包含 <code>BepInEx/patchers/</code> 底层补丁，启动时机早于普通插件且权限更高，请确认来源可信后再安装。</div></div>`);
+      }
+      if (blockedRiskFiles.length > 0) {
+        riskBoxes.push(`<div class="modal-risk-box modal-warn-box"><div class="risk-head">${ICONS.alert} 风险拦截：包内含 ${blockedRiskFiles.length} 个脚本 / 可执行文件</div><div class="risk-item-detail">检测到 ${riskPreview}。第三方脚本或可执行程序存在安全风险，本工具已自动拦截不会复制到游戏目录，同步安装后也无需手动运行。</div></div>`);
       }
       const acfTime = item.acfTimeUpdated > 0 ? formatTime(item.acfTimeUpdated) : '';
       const instTime = formatTime(item.installedAtUtc);
@@ -178,11 +246,14 @@
         `<div class="modal-meta">
            <span>工坊 ID：<code>${esc(item.workshopId)}</code></span>
            <span>类型：${esc(getKindLabel(item))}</span>
+           ${isHybridItem(item) ? `<span class="pill pill-hybrid">${ICONS.layers} 官方+插件混合</span>` : (isPureBepInExItem(item) ? `<span class="pill pill-bepinex">${ICONS.plug} BepInEx 插件</span>` : '')}
            ${sizeText !== '—' ? `<span>体积：${esc(sizeText)}</span>` : ''}
            ${acfTime ? `<span>工坊更新：${esc(acfTime)}</span>` : ''}
            ${instTime ? `<span>上次同步：${esc(instTime)}</span>` : ''}
            ${Array.isArray(item.tags) && item.tags.length > 0 ? `<span>标签：${esc(item.tags.join('、'))}</span>` : ''}
          </div>
+         ${riskBoxes.join('')}
+         ${item.hasCompanionOfficialMod ? `<div class="modal-risk-box modal-info-box"><div class="risk-head">${ICONS.layers} 官方+插件混合说明</div><div class="risk-item-detail">此条目同时包含 <code>BepInEx/</code> 插件与配套的 <code>Mods/</code> 官方模型资源包，同步时会一并安装并登记台账，卸载时一起清理；根目录的脚本与说明文件已自动忽略。</div></div>` : (item.hasOfficialManifest && item.status !== 'Official' ? `<div class="modal-risk-box modal-info-box"><div class="risk-head">${ICONS.layers} 官方+插件混合说明</div><div class="risk-item-detail">根目录的 <code>mod.json</code> 及官方模型/贴图资源已由游戏直接从 Steam 工坊加载；本工具仅同步下方 <code>BepInEx/</code> 插件文件，不会向游戏根目录复制官方资源。</div></div>` : '')}
          <div><div class="modal-sec-title">文件映射与保护明细</div><div class="file-list">${rows.join('') || '<div class="file-row"><span class="file-path">无映射文件记录</span></div>'}</div></div>
          <div><div class="modal-sec-title">包内说明（README / 说明.txt）</div><div class="readme-box">${esc(item.readmeText || '作者未附说明文件。')}</div></div>`,
         `${item.status !== 'Orphaned' ? `<button type="button" class="btn" id="mOpenDir">${ICONS.folder} 打开工坊原目录</button>` : ''}
@@ -229,9 +300,10 @@
       if (plan.includeBase) summaryRows.push(`<div class="file-row"><span class="file-path">[基座] BepInEx 框架基座 ${baseVersion ? 'v' + esc(baseVersion) : ''}</span><span class="file-tag ft-install">优先写入</span></div>`);
       items.forEach((it) => {
         const sc = (it.strippedBaseFiles || []).length;
+        const hybridText = it.hasCompanionOfficialMod ? ' · 混合(含配套Mods)' : (it.hasOfficialManifest ? ' · 混合(仅插件)' : '');
         const tag = decisions[it.workshopId] === 'Skip'
           ? '<span class="file-tag ft-muted">将跳过</span>'
-          : `<span class="file-tag ft-install">${(it.files || []).length} 个文件${sc > 0 ? ' · 剥离基座 ' + sc : ''}</span>`;
+          : `<span class="file-tag ft-install">${(it.files || []).length} 个文件${hybridText}${sc > 0 ? ' · 剥离基座 ' + sc : ''}</span>`;
         summaryRows.push(`<div class="file-row"><span class="file-path">${it.isUpdate ? '[更新] ' : '[安装] '}${esc(it.title || it.workshopId)}</span>${tag}</div>`);
       });
 
@@ -389,7 +461,7 @@
 
     scrim.addEventListener('click', (e) => { if (e.target === scrim && !locked) close(); });
 
-    return { openInspect, openInspectBase, openSync, openUninstall, handleProgress, close, isLocked: () => locked, isOpen: () => isOpen };
+    return { openCoverPreview, openInspect, openInspectBase, openSync, openUninstall, handleProgress, close, isLocked: () => locked, isOpen: () => isOpen };
   }
 
   window.WSModals = { createModalController };

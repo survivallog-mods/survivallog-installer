@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security;
-using System.Text;
 using SurvivalLog.Installer.Core.Payload;
 using SurvivalLog.Installer.Core.Scan;
 
@@ -12,13 +11,9 @@ namespace SurvivalLog.Installer.Core.Workshop
 {
     public static class WorkshopArchiveClassifier
     {
-        private const int MaxReadmeChars = 16384;
-        private const int MaxReadmeBytes = 1024 * 1024;
-        private const string ReadmeTruncatedSuffix = "\n…（说明内容过长，已截断）";
-
         private static readonly string[] AllowedPrefixes = { "BepInEx/plugins/", "BepInEx/patchers/", "BepInEx/config/" };
         private static readonly string[] Mode2bPrefixes = { "plugins/", "patchers/", "config/" };
-        private static readonly string[] ReadmeCandidateNames = { "说明.txt", "README.txt", "README.md" };
+        private static readonly string[] BlockedModsExtensions = { ".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr" };
         private static readonly string[] BasePrefixes = { "dotnet/", "BepInEx/core/", "BepInEx/unity-libs/", "BepInEx/cache/", "BepInEx/interop/" };
 
         private static readonly HashSet<string> ProtectedTopFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "BepInEx", "plugins", "patchers", "config" };
@@ -54,9 +49,17 @@ namespace SurvivalLog.Installer.Core.Workshop
             string clean;
             try { clean = SafeZipExtractor.NormalizeRelativePath(candidate); }
             catch (InvalidDataException) { return false; }
-            return !HasTrailingDotOrSpaceSegment(clean)
-                && !IsExplicitBaseOrSystemFile(clean)
-                && AllowedPrefixes.Any(p => clean.StartsWith(p, StringComparison.OrdinalIgnoreCase) && clean.Length > p.Length);
+            if (HasTrailingDotOrSpaceSegment(clean) || IsExplicitBaseOrSystemFile(clean)) return false;
+            if (AllowedPrefixes.Any(p => clean.StartsWith(p, StringComparison.OrdinalIgnoreCase) && clean.Length > p.Length)) return true;
+            return IsAllowedCompanionModsPath(clean);
+        }
+
+        private static bool IsAllowedCompanionModsPath(string clean)
+        {
+            if (!clean.StartsWith("Mods/", StringComparison.OrdinalIgnoreCase)) return false;
+            var parts = clean.Split('/');
+            if (parts.Length < 3 || string.IsNullOrWhiteSpace(parts[1])) return false;
+            return !BlockedModsExtensions.Any(ext => clean.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
         }
 
         public static WorkshopClassificationResult Classify(string workshopItemDir, string workshopId, IList<string> warnings = null)
@@ -77,20 +80,43 @@ namespace SurvivalLog.Installer.Core.Workshop
             var rootReadme = ReadRootReadme(topFiles, effectiveWarnings);
             var topDirs = GetDirectoriesSafe(workshopItemDir, effectiveWarnings);
 
-            // Rule 1: Official native mod.json (root valid, or single nested directory)
-            var officialResult = TryClassifyOfficialOrNested(workshopItemDir, topDirs, defaultTitle, rootReadme, totalDirSize, effectiveWarnings);
-            if (officialResult != null) return officialResult;
-
+            // Rule 1 pre-check: detect root official mod.json, but still check for hybrid BepInEx payload before returning OfficialNative
+            var rootModJson = Path.Combine(workshopItemDir, "mod.json");
+            string officialId = null;
+            var hasOfficialManifest = File.Exists(rootModJson) && LocalScanner.TryReadModManifest(rootModJson, effectiveWarnings, out officialId, out _);
             var archiveSearchDir = (topFiles.Count == 0 && topDirs.Count == 1 && !ProtectedTopFolders.Contains(Path.GetFileName(topDirs[0]))) ? topDirs[0] : workshopItemDir;
             var archiveFiles = archiveSearchDir == workshopItemDir ? topFiles : GetFilesSafe(archiveSearchDir, SearchOption.TopDirectoryOnly, effectiveWarnings);
 
             // Rule 2: ZIP archive
             var zipFiles = archiveFiles.Where(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (zipFiles.Count > 0) return ClassifyZipCandidates(zipFiles, rootReadme, totalDirSize, defaultTitle, effectiveWarnings);
+            if (zipFiles.Count > 0)
+            {
+                var zipRes = ClassifyZipCandidates(zipFiles, rootReadme, totalDirSize, defaultTitle, effectiveWarnings);
+                return AttachHybridFlagOrFallbackOfficial(zipRes, hasOfficialManifest, officialId, rootReadme, totalDirSize);
+            }
 
-            // Rule 3: Direct unpacked BepInEx / plugins / patchers directory
+            // Rule 3: Direct unpacked BepInEx / plugins / patchers directory (covers hybrid official + BepInEx mods)
             if (topDirs.Any(d => Rule3TriggerFolders.Contains(Path.GetFileName(d))))
-                return ClassifyDiskItem(workshopItemDir, isLooseDll: false, rootReadme, totalDirSize, defaultTitle, effectiveWarnings);
+            {
+                var dirRes = ClassifyDiskItem(workshopItemDir, isLooseDll: false, rootReadme, totalDirSize, hasOfficialManifest ? officialId : defaultTitle, effectiveWarnings);
+                return AttachHybridFlagOrFallbackOfficial(dirRes, hasOfficialManifest, officialId, rootReadme, totalDirSize);
+            }
+
+            // Rule 1 pure official mod (root mod.json without BepInEx zip/dir/loose DLL)
+            if (hasOfficialManifest)
+            {
+                var looseHybrid = ClassifyDiskItem(workshopItemDir, isLooseDll: true, rootReadme, totalDirSize, officialId, effectiveWarnings);
+                if (looseHybrid != null && looseHybrid.Kind != WorkshopItemKind.Unsupported)
+                {
+                    looseHybrid.HasOfficialManifest = true;
+                    return looseHybrid;
+                }
+                return new WorkshopClassificationResult { Kind = WorkshopItemKind.OfficialNative, HasOfficialManifest = true, FallbackTitle = officialId, ReadmeText = rootReadme, TotalSizeBytes = totalDirSize };
+            }
+
+            // Rule 1 nested official mod.json check
+            var nestedOfficial = TryClassifyNestedOfficial(workshopItemDir, topDirs, defaultTitle, rootReadme, totalDirSize, effectiveWarnings);
+            if (nestedOfficial != null) return nestedOfficial;
 
             // Rule 5 (pre-Rule 4): .rar / .7z archive guard
             if (archiveFiles.Any(f => f.EndsWith(".rar", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)))
@@ -104,16 +130,21 @@ namespace SurvivalLog.Installer.Core.Workshop
             return BuildUnsupported(UnsupportedReason.UnrecognizedStructure, "未能识别工坊目录结构，请打开工坊目录检查文件", defaultTitle, rootReadme, totalDirSize);
         }
 
-        private static WorkshopClassificationResult TryClassifyOfficialOrNested(
+        private static WorkshopClassificationResult AttachHybridFlagOrFallbackOfficial(
+            WorkshopClassificationResult res, bool hasOfficialManifest, string officialId, string rootReadme, long totalDirSize)
+        {
+            if (!hasOfficialManifest) return res;
+            if (res != null && res.Kind != WorkshopItemKind.Unsupported)
+            {
+                res.HasOfficialManifest = true;
+                return res;
+            }
+            return new WorkshopClassificationResult { Kind = WorkshopItemKind.OfficialNative, HasOfficialManifest = true, FallbackTitle = officialId, ReadmeText = rootReadme, TotalSizeBytes = totalDirSize };
+        }
+
+        private static WorkshopClassificationResult TryClassifyNestedOfficial(
             string itemDir, List<string> topDirs, string defaultTitle, string rootReadme, long totalDirSize, IList<string> warnings)
         {
-            var rootModJson = Path.Combine(itemDir, "mod.json");
-            if (File.Exists(rootModJson))
-            {
-                if (!LocalScanner.TryReadModManifest(rootModJson, warnings, out var officialId, out _)) return null;
-                return new WorkshopClassificationResult { Kind = WorkshopItemKind.OfficialNative, FallbackTitle = officialId, ReadmeText = rootReadme, TotalSizeBytes = totalDirSize };
-            }
-
             if (topDirs.Count != 1 || !File.Exists(Path.Combine(topDirs[0], "mod.json"))) return null;
             if (topDirs.Any(d => string.Equals(Path.GetFileName(d), "BepInEx", StringComparison.OrdinalIgnoreCase))) return null;
             if (GetFilesSafe(itemDir, SearchOption.AllDirectories, warnings).Any(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))) return null;
@@ -197,11 +228,16 @@ namespace SurvivalLog.Installer.Core.Workshop
 
             if (hasBepInEx || hasMode2b)
             {
+                var validCompanionMods = FindValidCompanionModFolders(entries);
                 foreach (var entry in entries)
                 {
-                    if (TryMapWhitelistTarget(entry.LogicalPath, hasBepInEx, out var targetPath))
+                    if (TryMapWhitelistTarget(entry.LogicalPath, hasBepInEx, validCompanionMods, out var targetPath))
                     {
-                        if (IsAllowedWorkshopTargetPath(targetPath)) AddAllowedEntry(result, entry, targetPath, isZip);
+                        if (IsAllowedWorkshopTargetPath(targetPath))
+                        {
+                            AddAllowedEntry(result, entry, targetPath, isZip);
+                            if (targetPath.StartsWith("Mods/", StringComparison.OrdinalIgnoreCase)) result.HasCompanionOfficialMod = true;
+                        }
                         else if (IsExplicitBaseOrSystemFile(targetPath)) result.StrippedBaseFiles.Add(targetPath);
                         else result.IgnoredFiles.Add(entry.LogicalPath);
                     }
@@ -270,7 +306,20 @@ namespace SurvivalLog.Installer.Core.Workshop
             else result.Files.Add(planned);
         }
 
-        private static bool TryMapWhitelistTarget(string logicalPath, bool hasBepInEx, out string canonicalTarget)
+        private static HashSet<string> FindValidCompanionModFolders(List<LogicalEntry> entries)
+        {
+            var valid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries)
+            {
+                if (!entry.LogicalPath.StartsWith("Mods/", StringComparison.OrdinalIgnoreCase)) continue;
+                var parts = entry.LogicalPath.Split('/');
+                if (parts.Length == 3 && string.Equals(parts[2], "mod.json", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(parts[1]))
+                    valid.Add(parts[1]);
+            }
+            return valid;
+        }
+
+        private static bool TryMapWhitelistTarget(string logicalPath, bool hasBepInEx, HashSet<string> validCompanionMods, out string canonicalTarget)
         {
             var matchPrefixes = hasBepInEx ? AllowedPrefixes : Mode2bPrefixes;
             for (var i = 0; i < matchPrefixes.Length; i++)
@@ -279,6 +328,16 @@ namespace SurvivalLog.Installer.Core.Workshop
                 if (logicalPath.StartsWith(p, StringComparison.OrdinalIgnoreCase) && logicalPath.Length > p.Length)
                 {
                     canonicalTarget = AllowedPrefixes[i] + logicalPath.Substring(p.Length);
+                    return true;
+                }
+            }
+
+            if (validCompanionMods != null && validCompanionMods.Count > 0 && logicalPath.StartsWith("Mods/", StringComparison.OrdinalIgnoreCase))
+            {
+                var parts = logicalPath.Split('/');
+                if (parts.Length >= 3 && validCompanionMods.Contains(parts[1]))
+                {
+                    canonicalTarget = "Mods/" + logicalPath.Substring("Mods/".Length);
                     return true;
                 }
             }
@@ -380,64 +439,15 @@ namespace SurvivalLog.Installer.Core.Workshop
 
         private static string ReadRootReadme(List<string> topFiles, IList<string> warnings)
         {
-            foreach (var candidate in ReadmeCandidateNames)
-            {
-                var match = topFiles.FirstOrDefault(f => string.Equals(Path.GetFileName(f), candidate, StringComparison.OrdinalIgnoreCase));
-                if (match != null && TryDecodeReadme(() => File.OpenRead(match), match, warnings, out var text)) return text;
-            }
-            return null;
+            var match = WorkshopArchiveReadmeHelper.PickBestReadme(topFiles, Path.GetFileName);
+            return match != null && WorkshopArchiveReadmeHelper.TryDecodeReadme(() => File.OpenRead(match), match, warnings, out var text) ? text : null;
         }
 
         private static string ReadZipReadme(List<LogicalEntry> entries, IList<string> warnings)
         {
-            foreach (var candidate in ReadmeCandidateNames)
-            {
-                var match = entries.FirstOrDefault(e => e.LogicalPath.IndexOf('/') < 0 && string.Equals(e.LogicalPath, candidate, StringComparison.OrdinalIgnoreCase));
-                if (match != null && TryDecodeReadme(() => match.ZipEntry.Open(), match.ZipEntry.FullName, warnings, out var text)) return text;
-            }
-            return null;
-        }
-
-        private static bool TryDecodeReadme(Func<Stream> open, string label, IList<string> warnings, out string text)
-        {
-            text = null;
-            try
-            {
-                using (var s = open())
-                using (var ms = new MemoryStream())
-                {
-                    var buffer = new byte[4096];
-                    var remaining = MaxReadmeBytes;
-                    while (remaining > 0)
-                    {
-                        var read = s.Read(buffer, 0, Math.Min(buffer.Length, remaining));
-                        if (read <= 0) break;
-                        ms.Write(buffer, 0, read);
-                        remaining -= read;
-                    }
-                    text = DecodeReadmeText(ms.ToArray());
-                    return true;
-                }
-            }
-            catch (Exception ex) when (IsArchiveReadException(ex) || IsIoAccessException(ex))
-            {
-                warnings.Add($"Failed to read readme '{label}': {ex.Message}");
-                return false;
-            }
-        }
-
-        private static string DecodeReadmeText(byte[] bytes)
-        {
-            string text;
-            try { text = new UTF8Encoding(false, true).GetString(bytes); }
-            catch (DecoderFallbackException)
-            {
-                try { text = Encoding.GetEncoding(936).GetString(bytes); }
-                catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException) { text = Encoding.Default.GetString(bytes); }
-            }
-
-            text = text.TrimStart('\uFEFF').Trim();
-            return text.Length > MaxReadmeChars ? text.Substring(0, MaxReadmeChars) + ReadmeTruncatedSuffix : text;
+            var topEntries = entries.Where(e => e.LogicalPath.IndexOf('/') < 0).ToList();
+            var match = WorkshopArchiveReadmeHelper.PickBestReadme(topEntries, e => e.LogicalPath);
+            return match != null && WorkshopArchiveReadmeHelper.TryDecodeReadme(() => match.ZipEntry.Open(), match.ZipEntry.FullName, warnings, out var text) ? text : null;
         }
 
         private static bool IsDirectoryEntry(string fullName) =>
