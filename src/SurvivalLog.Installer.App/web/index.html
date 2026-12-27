@@ -2,52 +2,60 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>生存日志 MOD 一键安装器</title>
-  <style>
-    html, body {
-      margin: 0;
-      height: 100%;
-      background: #151822;
-      color: #e6eaf2;
-      font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .card {
-      padding: 28px 34px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 12px;
-      background: #1c2130;
-      max-width: 520px;
-    }
-    h1 { margin: 0 0 10px; font-size: 20px; }
-    p { margin: 6px 0; font-size: 13px; color: #a9b3c6; word-break: break-all; }
-  </style>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="card">
-    <h1>生存日志 MOD 一键安装器</h1>
-    <p id="status">正在连接安装引擎…</p>
-  </div>
-  <script>
-    (function () {
-      const status = document.getElementById("status");
-      if (!window.chrome || !window.chrome.webview) {
-        status.textContent = "未检测到 WebView2 桥接对象。";
-        return;
-      }
-      window.chrome.webview.addEventListener("message", (event) => {
-        const msg = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (msg && msg.id === 1) {
-          status.textContent = msg.ok
-            ? `套件 v${msg.data.catalog.suiteVersion} · 目录：${msg.data.scan.gameDir}`
-            : `初始化失败：${msg.error}`;
-        }
-      });
-      window.chrome.webview.postMessage(JSON.stringify({ id: 1, method: "init", params: {} }));
-    })();
-  </script>
+  <main class="app-window" aria-label="生存日志 MOD 一键安装器">
+    <header class="win-topbar">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <div class="brand-meta">
+        <div class="brand-title">
+          生存日志 MOD 一键安装器
+          <span class="ver-chip" id="suiteVerChip">v--</span>
+          <span class="dev-chip" id="devModeChip" hidden>开发模式</span>
+        </div>
+        <div class="brand-sub">纯离线整包 · 兼容 BepInEx 与官方格式 MOD</div>
+      </div>
+      <nav class="stepper" id="stepper" aria-label="安装步骤"></nav>
+    </header>
+
+    <section class="win-body" id="screenRoot" aria-live="polite"></section>
+
+    <footer class="win-actions" id="actionBar"></footer>
+
+    <div class="sig-footer">
+      <button type="button" class="sig-link" id="douyinLink">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        MOD 免费分享 · 请支持正版 ｜ 作者 Night · 抖音号 166660371（点击打开主页）
+      </button>
+    </div>
+
+    <div class="modal-scrim" id="riskModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-card">
+        <div class="modal-head">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <h2 id="modalTitle">请确认以下风险提示</h2>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn" id="modalCancel">返回修改</button>
+          <button type="button" class="btn btn-primary" id="modalConfirm">我已了解风险，继续执行</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script src="./icons.js"></script>
+  <script src="./rpc.js"></script>
+  <script src="./views-setup.js"></script>
+  <script src="./views-review.js"></script>
+  <script src="./events.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
