@@ -27,7 +27,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 return false;
             }
 
-            var normalizedDll = dllName.Trim();
+            var normalizedDll = NormalizeRelPath(dllName);
             var raw = File.ReadAllText(cfgPath, Encoding.UTF8);
             var newLine = DetectNewLine(raw);
             var output = new List<string>();
@@ -116,7 +116,7 @@ namespace SurvivalLog.Installer.Core.Engine
                 return 0;
             }
 
-            var targetBase = "plugins/" + dllName.Trim();
+            var targetBase = "plugins/" + NormalizeRelPath(dllName);
             var targetDisabled = targetBase + ".disabled";
             var removed = 0;
 
@@ -172,11 +172,13 @@ namespace SurvivalLog.Installer.Core.Engine
                 return false;
             }
 
-            var key = trimmed.Substring(0, eqIndex).Trim();
+            var key = NormalizeRelPath(trimmed.Substring(0, eqIndex));
             var value = trimmed.Substring(eqIndex + 1).Trim();
             return string.Equals(key, normalizedDll, StringComparison.OrdinalIgnoreCase) &&
                    string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
         }
+
+        private static string NormalizeRelPath(string path) => path.Trim().Replace('\\', '/');
 
         private static string DetectNewLine(string raw)
         {

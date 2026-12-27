@@ -37,6 +37,25 @@ namespace SurvivalLog.Installer.Core.Scan
                 throw new ArgumentNullException(nameof(catalog));
             }
 
+            var result = ScanBaseOnly(gameDir, isRunningOverride);
+            foreach (var entry in QuickActionCfgKeys.Entries)
+            {
+                result.QuickActionSubStates[entry.SubId] = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(result.GameDir) && Directory.Exists(result.GameDir))
+            {
+                ScanBepInExPlugins(result.GameDir, catalog, result);
+                ScanQuickActionCfg(result.GameDir, result);
+                ScanLocalOfficialMods(result.GameDir, catalog, result);
+            }
+
+            ScanWorkshopOfficialMods(result.GameDir, catalog, steamLibraries, result);
+            return result;
+        }
+
+        public static LocalScanResult ScanBaseOnly(string gameDir, Func<string, bool> isRunningOverride = null)
+        {
             var normalizedGameDir = SteamLocator.TryNormalizePath(gameDir, out var norm)
                 ? norm
                 : gameDir ?? string.Empty;
@@ -52,20 +71,11 @@ namespace SurvivalLog.Installer.Core.Scan
                     : ProcessGuard.IsGameRunningAt(normalizedGameDir)
             };
 
-            foreach (var entry in QuickActionCfgKeys.Entries)
-            {
-                result.QuickActionSubStates[entry.SubId] = true;
-            }
-
             if (!string.IsNullOrWhiteSpace(normalizedGameDir) && Directory.Exists(normalizedGameDir))
             {
                 ScanBase(normalizedGameDir, result);
-                ScanBepInExPlugins(normalizedGameDir, catalog, result);
-                ScanQuickActionCfg(normalizedGameDir, result);
-                ScanLocalOfficialMods(normalizedGameDir, catalog, result);
             }
 
-            ScanWorkshopOfficialMods(normalizedGameDir, catalog, steamLibraries, result);
             return result;
         }
 
@@ -348,7 +358,7 @@ namespace SurvivalLog.Installer.Core.Scan
             }
         }
 
-        private static bool TryReadModManifest(
+        internal static bool TryReadModManifest(
             string modJsonPath,
             IList<string> warnings,
             out string officialId,
