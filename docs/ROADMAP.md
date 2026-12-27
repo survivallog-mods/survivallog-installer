@@ -9,16 +9,25 @@
 
 拆成**两个独立工具**，统一收口在 `E:\Game\Mod\survivallog-installer\`：
 
-- **项目 A：《生存日志》一键安装器改造（v3.0）** —— **设计、ADR 与实施计划已就绪，待确认执行方式**
+- **项目 A：《生存日志》一键安装器改造（v3.0）** —— **已完成核心引擎、WebView2 单文件外壳、前端界面、打包流水线与端到端沙箱回归**
   - 交互原型（已确认）：[installer-prototype.html](installer-prototype.html)
   - 正式设计文档（已确认）：[2026-12-27-installer-v3-design.md](superpowers/specs/2026-12-27-installer-v3-design.md)
   - 决策记录（ADR）：[docs/adr/](adr/)（001–003）
   - 实施计划：[2026-12-27-installer-v3.md](superpowers/plans/2026-12-27-installer-v3.md)
-- **项目 B：轻量绿色 Steam 工坊 BepInEx 安装工具** —— **待开始**（复本项目 A 的 `SurvivalLog.Installer.Core` 与 `net48 + WebView2` 单文件外壳）
+- **项目 B：轻量绿色 Steam 工坊 BepInEx 安装工具** —— **待开始**（复用项目 A 的 `SurvivalLog.Installer.Core` 与 `net48 + WebView2` 单文件外壳）
 
 ### 目录现状
+- `src/`：`SurvivalLog.Installer.Core`、`SurvivalLog.Installer.App`（`net48` + WebView2 + `--silent` CLI）、`SurvivalLog.Installer.Tests`（46 条核心单元测试）。
+- `catalog/`：`catalog.json`（28 项唯一事实源）。
+- `tools/`：`make_base_zip.ps1`、`pack.ps1`、`install_notes.tpl.txt`、`test_installer.ps1`（产物落 `dist/`、重建基座落 `cache/`，均已 git 忽略）。
 - `legacy-inno/`：已从 `survivallog-mods\suite` 迁出的旧版 Inno Setup 7 资产与脚本，待新安装器验收后由作者决定归档或清理。
 - `docs/`：路线图、定稿交互原型、设计规格文档。
+
+### 打包与回归命令速查
+- 一键打包并自动跑 7 项端到端沙箱回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack.ps1`（附加 `-RebuildBase` 从本机游戏目录重建 `cache\SurvivalLog.Base.zip`；`-SkipTest` 跳过回归）
+- 单独重建基座缓存：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_base_zip.ps1`
+- 单独跑端到端沙箱回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_installer.ps1 -InstallerExe dist\生存日志MOD安装器_v3.0.0.exe`
+- 跑核心单元测试：`E:\Game\Mod\survivallog-mods\sdk\dotnet\dotnet.exe test src\SurvivalLog.Installer.Tests\SurvivalLog.Installer.Tests.csproj`
 
 ---
 
